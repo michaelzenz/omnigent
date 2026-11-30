@@ -75,8 +75,9 @@ me still counts. Add a kind on its own line.
 - My own messages.
 - Messages from apps and bots, e.g. ticket, code review, CI or deployment
   notifications: the sender is a bot (`users.info` shows `is_bot`), or the
-  message has a `bot_id` or the subtype `bot_message`. Other watchers check
-  those systems.
+  message has the subtype `bot_message`. A `bot_id` alone does not make the
+  sender a bot: Slack also sets it when a person posts through an app, e.g. a
+  Slack MCP server. Other watchers check those systems.
 - Messages that a workflow or an integration posts for an app, e.g. a form
   or a reminder.
 - Channel events, e.g. a member joined or left, or the topic changed.
