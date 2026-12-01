@@ -4,7 +4,8 @@ sessions follow. This watcher covers the source types `slack.conversation` and
 `slack.thread`.
 
 1. Find who I am through the Slack MCP server: my user id, and the user groups
-   that I am in.
+   that I am in. When your Slack tool cannot list user groups, e.g. it returns
+   `missing_scope`, search without them, and do not report it as a problem.
 2. Find what is new since `[Cursor]`, the timestamp of the newest message that
    you read in your last run. Without a cursor, look at the last two days. Run
    these searches with `search.messages`, sorted by timestamp, newest first,
