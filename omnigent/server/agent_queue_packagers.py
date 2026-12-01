@@ -90,7 +90,8 @@ _WATCHER_RUN_PROMPT = (
     "sources listed below.\n"
     '1. Report the current state of each item with watch_items action "observe", at '
     "most 100 items in each call. The server compares it with your last run and "
-    "reports each change; do not report changes any other way.\n"
+    "reports each change; do not report changes any other way. Observe only the "
+    "offsets that you read from the source in this run.\n"
     '2. Mark finished items with watch_items action "done", with a short summary of why.\n'
     "3. To remember where this run stopped, e.g. the time of the newest message that you "
     f"read, pass a cursor of at most {MAX_WATCHER_CURSOR_BYTES} bytes to watch_items action "

@@ -794,7 +794,7 @@ _GH_API_VALUE_OPTIONS = {
     "-H": "header",
     "--header": "header",
     "--hostname": "hostname",
-    "--input": "field",
+    "--input": "input",
     "-q": "jq",
     "--jq": "jq",
     "-X": "method",
@@ -809,6 +809,7 @@ _GH_API_VALUE_OPTIONS = {
 _GH_API_BOOLEAN_OPTIONS = frozenset(
     {"-i", "--include", "--paginate", "--silent", "--slurp", "--verbose"}
 )
+_GRAPHQL_WRITE_OPERATION = re.compile(r"\b(?:mutation|subscription)\b")
 
 
 def _parse_gh_api_args(rest: list[str]) -> tuple[list[tuple[str, str]], list[str]] | None:
@@ -1279,6 +1280,24 @@ def _classify_gh(tokens: list[str]) -> _ShellOp | None:
     )
 
 
+def _graphql_reads_only(options: list[tuple[str, str]]) -> bool:
+    """Return whether a ``gh api graphql`` call sends one inline query and no mutation."""
+    if any(kind == "input" for kind, _ in options):
+        return False
+    documents = [
+        document
+        for kind, value in options
+        if kind == "field"
+        for name, _, document in [value.partition("=")]
+        if name == "query"
+    ]
+    return (
+        len(documents) == 1
+        and not documents[0].startswith("@")
+        and _GRAPHQL_WRITE_OPERATION.search(documents[0]) is None
+    )
+
+
 def _classify_gh_api(rest: list[str]) -> _ShellOp:
     """
     Classify a ``gh api`` call (REST method decides read vs write).
@@ -1286,7 +1305,8 @@ def _classify_gh_api(rest: list[str]) -> _ShellOp:
     ``gh api`` defaults to GET (read). An explicit method (``-X POST`` /
     ``--method PATCH`` / …) decides the call. Without a method, field flags
     (``-f`` / ``--field`` / ``--raw-field`` / ``--input``) make gh default to
-    POST, so they mark it a write. The repository comes only from the endpoint operand.
+    POST, so they mark it a write. A ``graphql`` POST that sends one inline
+    query and no mutation is a read. The repository comes only from the endpoint operand.
 
     :param rest: Tokens after ``gh api``, e.g. ``["repos/o/r/pulls", "-X", "POST"]``.
     :returns: A read or write :class:`_ShellOp` for the api call.
@@ -1298,7 +1318,7 @@ def _classify_gh_api(rest: list[str]) -> _ShellOp:
     methods = [value.upper() for kind, value in options if kind == "method"]
     if any(method not in {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"} for method in methods):
         return _unparseable_op("unsupported gh api method")
-    has_fields = any(kind == "field" for kind, _ in options)
+    has_fields = any(kind in {"field", "input"} for kind, _ in options)
     write_methods = {"POST", "PUT", "PATCH", "DELETE"}
     # An explicit method overrides the POST that field flags imply. With several
     # methods, any write among them makes the call a write.
@@ -1306,6 +1326,13 @@ def _classify_gh_api(rest: list[str]) -> _ShellOp:
         is_write = any(method in write_methods for method in methods)
     else:
         is_write = has_fields
+    if (
+        is_write
+        and operands[:1] == ["graphql"]
+        and set(methods) <= {"POST"}
+        and _graphql_reads_only(options)
+    ):
+        is_write = False
     hostname_values = [value for kind, value in options if kind == "hostname"]
     if _conflicting_values(hostname_values, str.lower):
         return _unparseable_op("conflicting gh api hostnames")

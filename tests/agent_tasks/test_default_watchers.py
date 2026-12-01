@@ -37,7 +37,7 @@ def test_a_default_watcher_runs_the_template_with_its_own_watch_section(
 
     assert "## What to watch" not in template
     assert watch_section.startswith("## What to watch\n\n")
-    assert "If you do not have access to the" in watch_section
+    assert "report it with `problem`" in watch_section
     require_role_schedule(default.rrule, "UTC")
 
 

@@ -1828,9 +1828,10 @@ def test_ensure_default_agents_seeds_onih_role_profiles(
     A trimmed roster only hides them. Pi refuses ``system_prompt_mode:
     replace`` without instructions, and headless role sessions have no
     picker to choose a model, so each bundle must carry both. Roles get no
-    shell or file-editing tools, reach MCP through Pi's ``mcp`` proxy, and
-    keep a short history window. The tool allowlist keeps every tool the
-    profile declares, including the role's board tool.
+    file-editing tools, reach MCP through Pi's ``mcp`` proxy, and keep a short
+    history window. Only a watcher gets the shell, for reads in bulk, with a
+    guardrail that refuses GitHub writes. The tool allowlist keeps every tool
+    the profile declares, including the role's board tool.
     """
     monkeypatch.setenv(SEEDED_AGENTS_ENV, "polly")
 
@@ -1851,7 +1852,12 @@ def test_ensure_default_agents_seeds_onih_role_profiles(
     assert spec.executor.config.get("history_window_turns") == 5
     assert spec.executor.config.get("context_files") is False
     assert spec.allowed_builtin_tools is not None
-    assert not {"bash", "edit", "write"} & set(spec.allowed_builtin_tools)
+    shell = {"bash"} if name == "onih-watcher" else set()
+    assert {"bash", "edit", "write"} & set(spec.allowed_builtin_tools) == shell
+    if shell:
+        assert spec.guardrails is not None and spec.guardrails.policies is not None
+        assert [policy.name for policy in spec.guardrails.policies] == ["github_read_only"]
+        assert spec.guardrails.ask_timeout == 60
     assert "mcp" in spec.allowed_builtin_tools
     declared = {entry.name for entry in spec.tools.builtins}
     assert {board_tool, *declared} <= set(ToolManager(spec).get_tool_names())

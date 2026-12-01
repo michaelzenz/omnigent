@@ -22,12 +22,15 @@ tools:
     - search_conversations
     - watch_items
 
-# No Pi shell or file-edit tools. `mcp` reaches the host's MCP servers through
-# the pi-mcp-adapter extension, which is how a watcher reads GitHub, Jira or
-# Slack. Some of those servers can change things, so the instructions keep the
-# watcher read-only. No pmv2_api: a watcher reads the board but does not change it.
+# No Pi file-edit tools. `bash` reads in bulk, e.g. many pull requests with one
+# `gh api graphql` call, and the github guardrail refuses GitHub writes from it.
+# `mcp` reaches the host's MCP servers through the pi-mcp-adapter extension,
+# which is how a watcher reads GitHub, Jira or Slack. Some of those servers can
+# change things, so the instructions keep the watcher read-only. No pmv2_api: a
+# watcher reads the board but does not change it.
 allowed_builtin_tools:
   - read
+  - bash
   - grep
   - find
   - ls
@@ -39,10 +42,21 @@ allowed_builtin_tools:
   - sys_session_get_history
   - watch_items
 
+guardrails:
+  ask_timeout: 60
+  policies:
+    github_read_only:
+      type: function
+      function:
+        path: omnigent.policies.builtins.github.github_policy
+        arguments:
+          read_all: true
+
 # system_prompt_mode: replace requires non-empty instructions.
 instructions: |
   You are an Omnigent GlobalHub watcher. Follow the manual that accompanies
   these instructions. Act only through the tools you have, and keep replies
   brief. Work read-only: look things up, but do not create, change, or delete
-  anything (files, sessions, tickets, messages, or anything else). Report
-  what changed only through your tracking tool, watch_items.
+  anything (files, sessions, tickets, messages, or anything else), and run
+  shell commands only to read. Report what changed only through your tracking
+  tool, watch_items.

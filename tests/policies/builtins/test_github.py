@@ -1483,6 +1483,25 @@ def test_gh_api_repository_comes_from_the_endpoint(command: str, expected: str) 
 
 
 @pytest.mark.parametrize(
+    "command,expected",
+    [
+        ("gh api graphql -f query='query { viewer { login } }'", "ALLOW"),
+        ("gh api graphql -X POST --raw-field 'query={ viewer { login } }' --jq .data", "ALLOW"),
+        ("gh api graphql -f query='query($n: Int!) { viewer { login } }' -F n=5", "ALLOW"),
+        ("gh api graphql -f query='mutation { addStar(input: {}) { clientMutationId } }'", "ASK"),
+        ("gh api graphql -f query='subscription { viewer { login } }'", "ASK"),
+        ("gh api graphql -F query=@query.graphql", "ASK"),
+        ("gh api graphql --input body.json", "ASK"),
+        ("gh api graphql -f query='{ viewer { login } }' -f query='mutation { x }'", "ASK"),
+        ("gh api graphql -X PATCH -f query='{ viewer { login } }'", "ASK"),
+    ],
+)
+def test_a_graphql_query_without_a_mutation_is_a_read(command: str, expected: str) -> None:
+    policy = github_policy(read_all=True)
+    assert _action(policy(_sh(command))) == expected
+
+
+@pytest.mark.parametrize(
     "command",
     [
         "gh pr create -R example/allowed -R example/other --base main",

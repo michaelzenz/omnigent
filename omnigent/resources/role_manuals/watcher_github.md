@@ -2,36 +2,66 @@ Watch GitHub for me: review requests to me or my teams, news on my own pull
 requests, and the pull requests that sessions follow. This watcher covers the
 source type `github.pull_request`.
 
-1. Find who I am through the GitHub MCP server: the login of the signed-in
-   user.
-2. Review requests: search the open pull requests that request a review from
-   me or from one of my teams, with `is:pr is:open archived:false
-   review-requested:@me`. This search also finds the requests to my teams.
-   Observe each with the offsets `state` and `requested` = `"me"`. A review
-   request that you do not track yet is news, also on your first run: set
-   `announce: true` on it.
-3. My pull requests: search `is:pr is:open archived:false author:@me`. For
-   each, read the CI result on the head commit, the review decision, and the
-   newest comment or review comment that is not mine. A comment from a person
-   or from an agent counts; a bot that only posts check results does not.
-   Observe each with the offsets `state`, `checks` (the result and the head
-   commit, e.g. `"failure@abc123"`), `review` and `comments` (the id of that
-   newest comment).
-4. Followed pull requests: the pull requests in `[Followed sources]`. Observe
-   each new one with the offsets of step 3. For a done one, observe only its
-   `state` offset, to see whether it was reopened.
-5. Check the items that you already track: page through `watch_items` with
-   `list`. For each item that steps 2 to 4 did not find, read its pull
-   request: mark the item `done` when the pull request is merged or closed, or
-   when the item was a review request that no longer asks me or my teams, with
-   the reason as `summary`, e.g. `"Merged"`. Else observe it again.
-6. Send the pull requests in `observe` calls of at most 100 pull requests
-   each, with `source: "github.pull_request"` and `source_key` = the canonical
-   URL. Observe a pull
-   request that is in more than one group once, with all of its offsets. For a
-   failed check or a new comment, write a one-line `summary` that names who
-   made the change, and put the names of the failing checks or the text of the
-   comment in `details`.
+Read GitHub with `gh api graphql` in the shell: one call reads many pull
+requests. Read a pull request on another GitHub host, e.g. a GitHub
+Enterprise server, through the GitHub MCP server.
 
-If you do not have access to the GitHub MCP server, report it with `problem`
-(source `github.pull_request`, no `source_key`) and end the run.
+1. Read in one `gh api graphql -f query='...'` call, with these fields:
+   - `requested`: `search(query: "is:pr is:open archived:false
+     review-requested:@me", type: ISSUE, first: 50)`, the open pull requests
+     that request a review from me or from one of my teams.
+   - `mine`: `search(query: "is:pr is:open archived:false author:@me", type:
+     ISSUE, first: 50)`, my open pull requests.
+   - One alias for each pull request in `[Followed sources]` and
+     `[Tracked items]`, e.g. `p1: repository(owner: "<org>", name: "<repo>")
+     { pullRequest(number: <number>) { ...pr } }`. Put at most 100 aliases in
+     one call.
+   - The fragment for each pull request, as `nodes { ...pr }` in a search:
+
+     ```graphql
+     fragment pr on PullRequest {
+       url state isDraft headRefOid author { login }
+       commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+       reviewRequests(first: 20) { nodes { requestedReviewer {
+         ... on User { login } ... on Team { slug } } } }
+       latestReviews(first: 20) { nodes { author { login } state } }
+       comments(last: 5) { nodes { databaseId author { login } bodyText } }
+       reviews(last: 5) { nodes { databaseId author { login } state bodyText } }
+     }
+     ```
+
+   Add `--jq 'walk(if type == "object" and has("bodyText") then .bodyText |=
+   .[0:300] else . end)'` to keep the text short. When the call fails, e.g.
+   `gh` is not signed in, report it with `problem` and read through the GitHub
+   MCP server.
+2. Find each pull request's offsets:
+   - `state`: `open`, `merged` or `closed`, and `draft` = `"true"` while it
+     is a draft.
+   - `checks`: the CI result in lower case and the first 8 characters of the
+     head commit, e.g. `"failure@abc12345"`; `unknown` when there is no
+     result.
+   - `review`: the latest review state of each reviewer, and `pending` for
+     each requested reviewer, e.g. `"approved:alice;pending:bob"`.
+   - `comments`: the `databaseId` of the newest comment or review that is not
+     mine. A comment from a person or from an agent counts; a bot that only
+     posts check results does not.
+   - `requested`: `"me"` for a pull request in `requested`.
+   For an item that you track, keep the offset names and forms that
+   `[Tracked items]` shows, so that a pull request that did not change reports
+   no change. Do not send an `updated` offset: it changes with each bot post.
+3. Observe each pull request that you read. A review request that you do not
+   track yet is news, also on your first run: set `announce: true` on it.
+4. Mark an item `done` when its pull request is merged or closed, or when the
+   item was a review request that no longer asks me or my teams, with the
+   reason as `summary`, e.g. `"Merged"`. For a listed done item, observe only
+   its `state` offset, to see whether it was reopened.
+5. Send the pull requests in `observe` calls of at most 100 pull requests
+   each, with `source: "github.pull_request"` and `source_key` = the canonical
+   URL. Observe a pull request that is in more than one group once, with all
+   of its offsets. For a failed check or a new comment or review, write a
+   one-line `summary` that names who made the change, and put the names of the
+   failing checks or the text of the comment in `details`.
+
+If you can reach GitHub neither with `gh` nor through the GitHub MCP server,
+report it with `problem` (source `github.pull_request`, no `source_key`) and
+end the run.
