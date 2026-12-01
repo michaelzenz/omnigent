@@ -7,16 +7,18 @@ Read many tickets in one call: `issues.search` with the JQL
 `"key,summary,status,assignee,updated,comment"`.
 
 1. Find who I am through the Jira MCP server: my account id and my display
-   name.
+   name. Take the account id from the `assignee` of a ticket that the search
+   of step 2 returns, or find it with `users.find_user`.
 2. Assigned tickets: search with the JQL `assignee = currentUser() AND
    resolution = Unresolved ORDER BY created DESC`. Observe each ticket with
    the offsets `status`, `assignee` and `comments` (the id of the newest
    comment that is not mine). A ticket that you do not track yet is news, also
    on your first run: set `announce: true` on it.
-3. Mentions: search the tickets updated in the last day whose description or
-   comments mention me. Observe each with the offsets of step 2. A ticket that
-   you do not track yet is news, also on your first run: set `announce: true`
-   on it.
+3. Mentions: Jira saves a mention as the account id, not the name, so a search
+   for my name misses it. Search by the id: `text ~ "<my account id>" AND
+   updated >= -1d ORDER BY updated DESC`. Observe each with the offsets of
+   step 2. A ticket that you do not track yet is news, also on your first run:
+   set `announce: true` on it.
 4. Followed tickets: the tickets in `[Followed sources]`. Observe each new
    one with the offsets of step 2. For a done one, observe only its `status`
    offset, to see whether it was reopened.
