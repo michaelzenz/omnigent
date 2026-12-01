@@ -5065,7 +5065,7 @@
       },
       "CreateGlobalHubWatcherRequest": {
         "additionalProperties": false,
-        "description": "Create a watcher for the caller.\n\nA null or blank `manual` uses the packaged template, and a null or blank\n`model` the watcher agent's own model. Without `schedule`, the watcher\nruns every 10 minutes. Its session starts with its first run.",
+        "description": "Create a watcher for the caller.\n\nA null or blank `instruction` leaves the watcher without one, and a null\nor blank `model` uses the watcher agent's own model. Without\n`schedule`, the watcher runs every 10 minutes. Its session starts with\nits first run.",
         "properties": {
           "description": {
             "default": "",
@@ -5073,7 +5073,7 @@
             "title": "Description",
             "type": "string"
           },
-          "manual": {
+          "instruction": {
             "anyOf": [
               {
                 "maxLength": 64000,
@@ -5083,7 +5083,7 @@
                 "type": "null"
               }
             ],
-            "title": "Manual"
+            "title": "Instruction"
           },
           "model": {
             "anyOf": [
@@ -6902,7 +6902,7 @@
         "type": "object"
       },
       "GlobalHubRoleProfile": {
-        "description": "One of the caller's GlobalHub role definitions, without its manual.\n\n`model` is null when the role's sessions use the role agent's own model.\n`customized` names the fields the caller overrode, e.g. `[\"manual\"]`.",
+        "description": "One of the caller's GlobalHub role definitions, without its manual and instruction.\n\n`model` is null when the role's sessions use the role agent's own model.\n`customized` names the fields the caller set, e.g. `[\"instruction\"]`.",
         "properties": {
           "customized": {
             "items": {
@@ -6957,7 +6957,7 @@
         "type": "object"
       },
       "GlobalHubRoleProfileDetail": {
-        "description": "A role definition with the manual attached to every turn of its sessions.\n\n`default_description` and `default_manual` are what a reset restores.\n`schedulable` says whether the caller can schedule runs of the role's\nsession; `schedule` is null until the caller saves one.",
+        "description": "A role definition with its manual and the caller's instruction.\n\n`manual` is the packaged manual, which the caller cannot change.\n`instruction` is the caller's text, sent after the manual with every turn\nof the role's sessions, and it wins when the two conflict; it is empty when\nthe caller wrote none. `default_description` is what a reset restores.\n`schedulable` says whether the caller can schedule runs of the role's\nsession; `schedule` is null until the caller saves one.",
         "properties": {
           "customized": {
             "items": {
@@ -6970,12 +6970,12 @@
             "title": "Default Description",
             "type": "string"
           },
-          "default_manual": {
-            "title": "Default Manual",
-            "type": "string"
-          },
           "description": {
             "title": "Description",
+            "type": "string"
+          },
+          "instruction": {
+            "title": "Instruction",
             "type": "string"
           },
           "kind": {
@@ -7035,8 +7035,8 @@
           "model",
           "customized",
           "manual",
-          "default_description",
-          "default_manual"
+          "instruction",
+          "default_description"
         ],
         "title": "GlobalHubRoleProfileDetail",
         "type": "object"
@@ -7260,7 +7260,7 @@
         "type": "object"
       },
       "GlobalHubWatcher": {
-        "description": "One of the caller's GlobalHub watchers, without its manual.\n\nA watcher is a role session that runs on its schedule and reports what\nchanged in the things its manual names. `model` is null while its session\nuses the watcher agent's own model. `customized` is `[\"manual\"]` when\nthe caller replaced the packaged template. `schedule` is null when the\nwatcher has none and so never runs. `session_id` is its current session,\nnull before its first run. `builtin` marks the fallback watcher, which\ncannot be deleted. `source_types` are the source types the custodian\nassigned to the watcher; for the fallback watcher, the types that sessions\nfollow and no other watcher covers. `cursor` is what the watcher saved for\nits next run, e.g. the time of the newest message that it read, or null.",
+        "description": "One of the caller's GlobalHub watchers, without its manual and instruction.\n\nA watcher is a role session that runs on its schedule and reports what\nchanged in the things that its manual and instruction name. `model` is\nnull while its session uses the watcher agent's own model. `schedule` is\nnull when the watcher has none and so never runs. `session_id` is its\ncurrent session, null before its first run. `builtin` marks the fallback\nwatcher, which cannot be deleted. `source_types` are the source types the custodian\nassigned to the watcher; for the fallback watcher, the types that sessions\nfollow and no other watcher covers. `cursor` is what the watcher saved for\nits next run, e.g. the time of the newest message that it read, or null.",
         "properties": {
           "builtin": {
             "title": "Builtin",
@@ -7281,14 +7281,6 @@
               }
             ],
             "title": "Cursor"
-          },
-          "customized": {
-            "items": {
-              "const": "manual",
-              "type": "string"
-            },
-            "title": "Customized",
-            "type": "array"
           },
           "description": {
             "title": "Description",
@@ -7358,7 +7350,6 @@
           "name",
           "description",
           "model",
-          "customized",
           "schedule",
           "session_id",
           "created_at",
@@ -7370,8 +7361,12 @@
         "type": "object"
       },
       "GlobalHubWatcherDefaults": {
-        "description": "What a new watcher starts from: the packaged manual template and a schedule rule.",
+        "description": "What a new watcher starts from: its manual, an example instruction and a schedule rule.",
         "properties": {
+          "instruction_example": {
+            "title": "Instruction Example",
+            "type": "string"
+          },
           "manual": {
             "title": "Manual",
             "type": "string"
@@ -7389,6 +7384,7 @@
         },
         "required": [
           "manual",
+          "instruction_example",
           "rrule"
         ],
         "title": "GlobalHubWatcherDefaults",
@@ -7433,7 +7429,7 @@
         "type": "object"
       },
       "GlobalHubWatcherDetail": {
-        "description": "A watcher with the manual attached to every turn of its session.\n\n`default_manual` is the packaged manual, which a reset restores: the\nwatcher template, or the fallback manual for the fallback watcher.",
+        "description": "A watcher with its manual and the caller's instruction.\n\n`manual` is the packaged manual, which the caller cannot change: the\nwatcher template with the \"What to watch\" section of the watcher's preset,\nof the fallback watcher, or of a watcher that the caller added.\n`instruction` is the caller's text, sent after the manual with every turn\nof the watcher's session, and it wins when the two conflict; it is empty\nwhen the caller wrote none.",
         "properties": {
           "builtin": {
             "title": "Builtin",
@@ -7455,24 +7451,16 @@
             ],
             "title": "Cursor"
           },
-          "customized": {
-            "items": {
-              "const": "manual",
-              "type": "string"
-            },
-            "title": "Customized",
-            "type": "array"
-          },
-          "default_manual": {
-            "title": "Default Manual",
-            "type": "string"
-          },
           "description": {
             "title": "Description",
             "type": "string"
           },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "instruction": {
+            "title": "Instruction",
             "type": "string"
           },
           "manual": {
@@ -7539,7 +7527,6 @@
           "name",
           "description",
           "model",
-          "customized",
           "schedule",
           "session_id",
           "created_at",
@@ -7547,7 +7534,7 @@
           "builtin",
           "source_types",
           "manual",
-          "default_manual"
+          "instruction"
         ],
         "title": "GlobalHubWatcherDetail",
         "type": "object"
@@ -20985,7 +20972,7 @@
       },
       "UpdateGlobalHubRoleProfileRequest": {
         "additionalProperties": false,
-        "description": "Override fields of the caller's role definition.\n\nOmitted fields keep their value; null or blank restores the field's default.\n`schedule` applies only to a schedulable role; null deletes the saved\nschedule, so the role gets no runs.",
+        "description": "Set fields of the caller's role definition.\n\nOmitted fields keep their value. Null or blank restores the default\ndescription or model, and removes the instruction. `schedule` applies\nonly to a schedulable role; null deletes the saved schedule, so the role\ngets no runs.",
         "properties": {
           "description": {
             "anyOf": [
@@ -20999,7 +20986,7 @@
             ],
             "title": "Description"
           },
-          "manual": {
+          "instruction": {
             "anyOf": [
               {
                 "maxLength": 64000,
@@ -21009,7 +20996,7 @@
                 "type": "null"
               }
             ],
-            "title": "Manual"
+            "title": "Instruction"
           },
           "model": {
             "anyOf": [
@@ -21039,7 +21026,7 @@
       },
       "UpdateGlobalHubWatcherRequest": {
         "additionalProperties": false,
-        "description": "Change fields of one of the caller's watchers.\n\nOmitted fields keep their value. A null or blank `manual` restores the\npackaged template, a null or blank `model` the watcher agent's own model,\nand a null or blank `description` empties it. A null `schedule` deletes\nthe schedule, so the watcher no longer runs.",
+        "description": "Change fields of one of the caller's watchers.\n\nOmitted fields keep their value. A null or blank `instruction` removes\nit, a null or blank `model` restores the watcher agent's own model, and a\nnull or blank `description` empties it. A null `schedule` deletes the\nschedule, so the watcher no longer runs.",
         "properties": {
           "description": {
             "anyOf": [
@@ -21053,7 +21040,7 @@
             ],
             "title": "Description"
           },
-          "manual": {
+          "instruction": {
             "anyOf": [
               {
                 "maxLength": 64000,
@@ -21063,7 +21050,7 @@
                 "type": "null"
               }
             ],
-            "title": "Manual"
+            "title": "Instruction"
           },
           "model": {
             "anyOf": [
@@ -23799,7 +23786,7 @@
     },
     "/v1/agent-tasks/roles/{role}/profile": {
       "get": {
-        "description": "Read one of the caller's role definitions, including its manual and schedule.",
+        "description": "Read one of the caller's role definitions, with its manual, instruction and schedule.",
         "operationId": "get_role_profile_v1_agent_tasks_roles__role__profile_get",
         "parameters": [
           {
@@ -23840,7 +23827,7 @@
         ]
       },
       "put": {
-        "description": "Override fields of the caller's role definition, or set its schedule.\n\nOmitted fields keep their value; null or blank restores the field's default.\nA model must pass the same check as a session's model override, because\nthe role's sessions start with it. A schedule must repeat without an end,\nat least 10 minutes apart. Both checks come before any save, so a refused\nrequest changes nothing.",
+        "description": "Set fields of the caller's role definition, or its schedule.\n\nOmitted fields keep their value. Null or blank restores the default\ndescription or model, and removes the instruction. The manual is\npackaged and does not change. A model must pass the same check as a\nsession's model override, because the role's sessions start with it. A\nschedule must repeat without an end, at least 10 minutes apart. Both\nchecks come before any save, so a refused request changes nothing.",
         "operationId": "update_role_profile_v1_agent_tasks_roles__role__profile_put",
         "parameters": [
           {
@@ -24596,7 +24583,7 @@
     },
     "/v1/agent-tasks/watchers/defaults": {
       "get": {
-        "description": "Return what a new watcher starts from: the manual template and a schedule rule.",
+        "description": "Return what a new watcher starts from: its manual, an example instruction and a rule.",
         "operationId": "get_watcher_defaults_v1_agent_tasks_watchers_defaults_get",
         "responses": {
           "200": {
@@ -24877,7 +24864,7 @@
         ]
       },
       "get": {
-        "description": "Read one of the caller's watchers, including its manual and schedule.",
+        "description": "Read one of the caller's watchers, with its manual, instruction and schedule.",
         "operationId": "get_watcher_v1_agent_tasks_watchers__watcher_id__get",
         "parameters": [
           {

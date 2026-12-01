@@ -414,8 +414,9 @@ class Watcher:
     """
     A watcher on a user's GlobalHub board: a role session that runs on its schedule.
 
-    On each run it checks the things its manual names and reports what changed.
-    Its schedule is the :class:`RoleSchedule` whose key is :attr:`role_key`.
+    On each run it checks the things that its manual and the user's instruction
+    name, and reports what changed. Its schedule is the :class:`RoleSchedule`
+    whose key is :attr:`role_key`.
 
     :param id: UUID primary key (bare 32-char hex string, no dashes).
     :param owner_user_id: Owning user, or ``None`` in single-user mode.
@@ -423,7 +424,11 @@ class Watcher:
     :param description: What the watcher watches, in a line or two; may be empty.
     :param created_at: Unix epoch seconds at row creation.
     :param updated_at: Unix epoch seconds of the last change.
-    :param manual: The user's manual, or ``None`` for the packaged watcher template.
+    :param instruction: The user's instruction, sent after the watcher's manual,
+        or ``None`` when the user wrote none.
+    :param preset: The default watcher whose packaged "What to watch" section
+        the watcher runs, e.g. ``"slack"``, or ``None`` for a watcher that the
+        user added.
     :param model: Model for the watcher's session, or ``None`` for the watcher
         agent's own model.
     :param conversation_id: The watcher's current session, or ``None`` before
@@ -442,7 +447,8 @@ class Watcher:
     description: str
     created_at: int
     updated_at: int
-    manual: str | None = None
+    instruction: str | None = None
+    preset: str | None = None
     model: str | None = None
     conversation_id: str | None = None
     builtin: bool = False

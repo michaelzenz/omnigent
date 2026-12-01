@@ -11,6 +11,7 @@ import pytest
 import pytest_asyncio
 from fastapi import FastAPI
 
+from omnigent.agent_tasks.default_watchers import DEFAULT_WATCHERS
 from omnigent.agent_tasks.session_labels import CUSTODIAN_ROLE_VALUE, ROLE_LABEL
 from omnigent.runtime.agent_cache import AgentCache
 from omnigent.server.app import create_app
@@ -108,8 +109,9 @@ async def test_accepts_limit_after_stripping(client: httpx.AsyncClient) -> None:
         # The custodian's schedule moved to its role profile.
         (GLOBALHUB_ROUTE, {**GLOBALHUB_UNSET, "custodian_sweep": None}),
         (CUSTODIAN_PROFILE_ROUTE, {"schedule": {"enabled": True, "rrule": "FREQ=DAILY"}}),
-        (MANAGER_PROFILE_ROUTE, {"manual": 7}),
-        (MANAGER_PROFILE_ROUTE, {"manual": "x" * 64_001}),
+        (MANAGER_PROFILE_ROUTE, {"instruction": 7}),
+        (MANAGER_PROFILE_ROUTE, {"instruction": "x" * 64_001}),
+        (MANAGER_PROFILE_ROUTE, {"manual": "Route nothing."}),
         (MANAGER_PROFILE_ROUTE, {"title": "Renamed"}),
     ],
 )
@@ -222,6 +224,10 @@ async def test_the_first_placement_turns_on_the_custodians_sweep_and_adds_the_de
     started = (await client.get(CUSTODIAN_PROFILE_ROUTE)).json()["schedule"]
     watchers = (await client.get(WATCHERS_ROUTE)).json()["data"]
     default_watchers = [watcher for watcher in watchers if not watcher["builtin"]]
+    details = [
+        (await client.get(f"{WATCHERS_ROUTE}/{watcher['id']}")).json()
+        for watcher in default_watchers
+    ]
     await client.delete(f"{WATCHERS_ROUTE}/{default_watchers[0]['id']}")
     off = {"enabled": False, "rrule": started["rrule"], "timezone": started["timezone"]}
     await client.put(CUSTODIAN_PROFILE_ROUTE, json={"schedule": off})
@@ -241,13 +247,13 @@ async def test_the_first_placement_turns_on_the_custodians_sweep_and_adds_the_de
         for watcher in watchers
         if watcher["builtin"]
     ] == [("Fallback watcher", 1_800_000_600)]
-    assert [
-        (watcher["name"], watcher["customized"], watcher["schedule"]["rrule"])
-        for watcher in default_watchers
-    ] == [
-        ("GitHub watcher", ["manual"], "FREQ=MINUTELY;INTERVAL=10"),
-        ("Slack watcher", ["manual"], "FREQ=MINUTELY;INTERVAL=10"),
-        ("Jira watcher", ["manual"], "FREQ=MINUTELY;INTERVAL=10"),
+    assert [(watcher["name"], watcher["schedule"]["rrule"]) for watcher in default_watchers] == [
+        ("GitHub watcher", "FREQ=MINUTELY;INTERVAL=10"),
+        ("Slack watcher", "FREQ=MINUTELY;INTERVAL=10"),
+        ("Jira watcher", "FREQ=MINUTELY;INTERVAL=10"),
+    ]
+    assert [(detail["manual"], detail["instruction"]) for detail in details] == [
+        (default.manual(), "") for default in DEFAULT_WATCHERS
     ]
     assert [watcher["schedule"]["next_run_at"] for watcher in default_watchers] == [
         1_800_000_600,
@@ -302,36 +308,38 @@ async def test_role_profiles_list_defaults_without_manuals(client: httpx.AsyncCl
 
     assert [profile["role"] for profile in listed] == ["broker", "manager:default", "custodian"]
     assert all(profile["customized"] == [] and profile["model"] is None for profile in listed)
-    assert all("manual" not in profile for profile in listed)
+    assert all("manual" not in profile and "instruction" not in profile for profile in listed)
     assert [profile["role"] for profile in managers] == ["manager:default"]
 
 
-async def test_role_profile_override_and_reset(client: httpx.AsyncClient) -> None:
+async def test_role_profile_instruction_and_reset(client: httpx.AsyncClient) -> None:
     default = (await client.get(MANAGER_PROFILE_ROUTE)).json()
     assert default["manual"].startswith("# Task manager manual")
+    assert default["instruction"] == ""
 
     saved = await client.put(
-        MANAGER_PROFILE_ROUTE, json={"manual": "  Route nothing.\n", "model": "example-model"}
+        MANAGER_PROFILE_ROUTE,
+        json={"instruction": "  Route nothing.\n", "model": "example-model"},
     )
     # The role's sessions start with this model, so it gets a session override's check.
     unsafe = await client.put(MANAGER_PROFILE_ROUTE, json={"model": "example; rm -rf /"})
 
     assert saved.status_code == 200, saved.text
-    assert (saved.json()["manual"], saved.json()["model"], saved.json()["customized"]) == (
+    assert (saved.json()["instruction"], saved.json()["model"], saved.json()["customized"]) == (
         "Route nothing.",
         "example-model",
-        ["model", "manual"],
+        ["model", "instruction"],
     )
-    # A reset needs the defaults even while the fields are overridden.
-    assert (saved.json()["default_manual"], saved.json()["default_description"]) == (
+    # The manual stays packaged, and a reset of the description needs its default.
+    assert (saved.json()["manual"], saved.json()["default_description"]) == (
         default["manual"],
         default["description"],
     )
     assert unsafe.status_code == 400
 
-    reset = await client.put(MANAGER_PROFILE_ROUTE, json={"manual": None})
+    reset = await client.put(MANAGER_PROFILE_ROUTE, json={"instruction": None})
 
-    assert reset.json()["manual"] == default["manual"]
+    assert reset.json()["instruction"] == ""
     assert (reset.json()["model"], reset.json()["customized"]) == ("example-model", ["model"])
     assert (await client.get(MANAGER_PROFILE_ROUTE)).json() == reset.json()
 
@@ -340,20 +348,20 @@ async def test_unknown_role_profile_is_not_found(client: httpx.AsyncClient) -> N
     route = "/v1/agent-tasks/roles/secretary/profile"
 
     assert (await client.get(route)).status_code == 404
-    assert (await client.put(route, json={"manual": "x"})).status_code == 404
+    assert (await client.put(route, json={"instruction": "x"})).status_code == 404
 
 
 async def test_role_profiles_are_private_to_each_user(
     multi_user_client: httpx.AsyncClient,
 ) -> None:
     await multi_user_client.put(
-        MANAGER_PROFILE_ROUTE, json={"manual": "Alice manual."}, headers=_as_user(ALICE)
+        MANAGER_PROFILE_ROUTE, json={"instruction": "Alice instruction."}, headers=_as_user(ALICE)
     )
 
     alice = await multi_user_client.get(MANAGER_PROFILE_ROUTE, headers=_as_user(ALICE))
     bob = await multi_user_client.get(MANAGER_PROFILE_ROUTE, headers=_as_user(BOB))
 
-    assert alice.json()["manual"] == "Alice manual."
+    assert alice.json()["instruction"] == "Alice instruction."
     assert bob.json()["customized"] == []
 
 
@@ -426,6 +434,6 @@ async def test_requires_authenticated_user(multi_user_client: httpx.AsyncClient)
     unset = await multi_user_client.put(GLOBALHUB_ROUTE, json=GLOBALHUB_UNSET)
     assert unset.status_code == 401
     assert (await multi_user_client.get(ROLE_PROFILES_ROUTE)).status_code == 401
-    manual = await multi_user_client.put(MANAGER_PROFILE_ROUTE, json={"manual": "x"})
-    assert manual.status_code == 401
+    instruction = await multi_user_client.put(MANAGER_PROFILE_ROUTE, json={"instruction": "x"})
+    assert instruction.status_code == 401
     assert (await multi_user_client.post(CUSTODIAN_SESSION_ROUTE)).status_code == 401

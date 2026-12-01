@@ -994,11 +994,12 @@ def test_the_custodian_hears_of_the_source_types_without_a_watcher_or_a_routing(
             "[System: assign source types to watchers]",
             "Sessions follow sources of the types below, and no watcher checks them yet. Follow "
             '"Assigning source types" in the Custodian manual: assign each type to the watcher '
-            "whose manual covers it with source_watchers, and leave a type unassigned when no "
-            "manual covers it.",
+            "whose manual or user instruction covers it with source_watchers, and leave a type "
+            "unassigned when no watcher covers it.",
             "Types without a watcher:",
             f"- {PULL_REQUEST}: 2 subscription(s), e.g. {PR}",
-            "Watchers (read a manual with pmv2_read path /v1/agent-tasks/watchers/<id>):",
+            "Watchers (read a manual and user instruction with pmv2_read path "
+            "/v1/agent-tasks/watchers/<id>):",
             f"- {ticket_watcher.id} Ticket watcher: Jira tickets",
             'Types without a routing. Follow "Assigning source types" in the Custodian '
             'manual: set each type with source_watchers action "route", to "broker" for a '

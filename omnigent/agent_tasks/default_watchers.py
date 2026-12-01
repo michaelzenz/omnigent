@@ -1,9 +1,9 @@
 """The watchers that a new GlobalHub user starts with: GitHub, Slack and Jira, and the fallback.
 
 The GitHub, Slack and Jira watchers are ordinary watchers, so the user can
-change or delete them. Each one runs the packaged watcher template with its own
-"What to watch" section. A user gets them once, with the first GlobalHub
-placement; a deleted default watcher does not come back.
+change or delete them. Each one runs the packaged watcher template with the
+packaged "What to watch" section of its preset. A user gets them once, with the
+first GlobalHub placement; a deleted default watcher does not come back.
 
 The fallback watcher is built in: every user has one, and it cannot be deleted.
 It checks the sources that sessions follow when no other watcher covers their
@@ -33,6 +33,8 @@ FALLBACK_WATCHER_DESCRIPTION = (
     "Checks the sources that sessions follow when no other watcher covers their type."
 )
 _FALLBACK_WATCHER_SECTION_FILE = "watcher_fallback.md"
+_CUSTOM_WATCHER_SECTION_FILE = "watcher_custom.md"
+_CUSTOM_WATCHER_EXAMPLE_FILE = "watcher_custom_example.md"
 _FALLBACK_WATCHER_ID_NAMESPACE = uuid.UUID("5f0c8f5e-3b7a-4d2e-9c61-7a2f4b8e1d90")
 
 
@@ -42,12 +44,14 @@ class DefaultWatcher:
 
     :param name: The watcher's name, e.g. ``"GitHub watcher"``.
     :param description: What the watcher watches.
+    :param preset: The watcher's preset, e.g. ``"github"``.
     :param watch_file: Its packaged "What to watch" section, e.g. ``"watcher_github.md"``.
     :param rrule: When the watcher runs; minute intervals do not depend on the timezone.
     """
 
     name: str
     description: str
+    preset: str
     watch_file: str
     rrule: str
 
@@ -58,9 +62,8 @@ class DefaultWatcher:
 
 def _manual_with_section(watch_file: str) -> str:
     """Return the packaged watcher template with a packaged "What to watch" section."""
-    head, heading, _ = WATCHER_ROLE.default_manual().partition(_WHAT_TO_WATCH_HEADING)
     section = read_packaged_manual(watch_file).strip()
-    return f"{head}{heading}\n\n{section}\n"
+    return f"{WATCHER_ROLE.manual().rstrip()}\n\n{_WHAT_TO_WATCH_HEADING}\n\n{section}\n"
 
 
 DEFAULT_WATCHERS = (
@@ -70,6 +73,7 @@ DEFAULT_WATCHERS = (
             "Review requests to me or my teams, comments and CI failures on my pull "
             "requests, and the pull requests that my tasks follow."
         ),
+        preset="github",
         watch_file="watcher_github.md",
         rrule=DEFAULT_WATCHER_RRULE,
     ),
@@ -79,16 +83,19 @@ DEFAULT_WATCHERS = (
             "Direct messages, mentions of me, replies in the threads I am in, and the "
             "channels and threads that sessions follow."
         ),
+        preset="slack",
         watch_file="watcher_slack.md",
         rrule=DEFAULT_WATCHER_RRULE,
     ),
     DefaultWatcher(
         name="Jira watcher",
         description="New tickets assigned to me, and mentions of me.",
+        preset="jira",
         watch_file="watcher_jira.md",
         rrule=DEFAULT_WATCHER_RRULE,
     ),
 )
+_DEFAULT_WATCHERS_BY_PRESET = {default.preset: default for default in DEFAULT_WATCHERS}
 
 
 def add_default_watchers(
@@ -123,7 +130,7 @@ def add_default_watchers(
             owner_user_id=owner_user_id,
             name=default.name,
             description=default.description,
-            manual=default.manual(),
+            preset=default.preset,
         )
         save_role_schedule(
             schedules,
@@ -139,11 +146,23 @@ def add_default_watchers(
     return created
 
 
-def packaged_watcher_manual(watcher: Watcher) -> str:
-    """Return the manual a watcher runs without its own: the fallback manual or the template."""
+def watcher_manual(watcher: Watcher) -> str:
+    """Return a watcher's packaged manual: the template with its "What to watch" section."""
     if watcher.builtin:
         return _manual_with_section(_FALLBACK_WATCHER_SECTION_FILE)
-    return WATCHER_ROLE.default_manual()
+    if watcher.preset is not None:
+        return _DEFAULT_WATCHERS_BY_PRESET[watcher.preset].manual()
+    return custom_watcher_manual()
+
+
+def custom_watcher_manual() -> str:
+    """Return the packaged manual of a watcher that the user adds."""
+    return _manual_with_section(_CUSTOM_WATCHER_SECTION_FILE)
+
+
+def custom_watcher_instruction_example() -> str:
+    """Return an example instruction for a watcher that the user adds."""
+    return read_packaged_manual(_CUSTOM_WATCHER_EXAMPLE_FILE)
 
 
 def ensure_fallback_watcher(

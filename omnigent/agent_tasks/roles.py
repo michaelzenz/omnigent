@@ -18,8 +18,8 @@ from omnigent.agent_tasks.session_labels import (
 BROKER_ROLE_KEY = "broker"
 MANAGER_ROLE_KEY = "manager:default"
 CUSTODIAN_ROLE_KEY = "custodian"
-#: Fields a user may override; a field without an override uses the role's default.
-ROLE_OVERRIDE_FIELDS = ("description", "model", "manual")
+#: Fields a user may set; an unset description or model uses the role's default.
+ROLE_OVERRIDE_FIELDS = ("description", "model", "instruction")
 
 
 @dataclass(frozen=True)
@@ -32,7 +32,7 @@ class BuiltinRole:
     :param description: Default summary of what the role does.
     :param session_label: ``ROLE_LABEL`` value on the role's sessions, e.g.
         ``"task_manager"``.
-    :param manual_file: Packaged default manual, e.g. ``"task_manager.md"``.
+    :param manual_file: Packaged manual, e.g. ``"task_manager.md"``.
     :param agent_name: Built-in agent the role's sessions run, e.g. ``"onih-pmv2"``.
     :param singleton: Whether each user has exactly one session for the role.
         Managers are not singletons: each manager gets its own session.
@@ -50,7 +50,7 @@ class BuiltinRole:
     singleton: bool
     schedulable: bool = False
 
-    def default_manual(self) -> str:
+    def manual(self) -> str:
         """Return the manual packaged with omnigent for this role."""
         return read_packaged_manual(self.manual_file)
 
@@ -63,14 +63,15 @@ class RoleDefinition:
     :param description: What the role does.
     :param model: Model for the role's sessions, or ``None`` for the role
         agent's own model.
-    :param manual: Manual attached to every turn of the role's sessions.
-    :param customized: Fields the user overrode, e.g. ``("manual",)``.
+    :param instruction: The user's instruction, sent after the role's manual
+        with every turn of the role's sessions; empty when the user wrote none.
+    :param customized: Fields the user set, e.g. ``("instruction",)``.
     """
 
     role: BuiltinRole
     description: str
     model: str | None
-    manual: str
+    instruction: str
     customized: tuple[str, ...]
 
 
@@ -142,14 +143,14 @@ def role_definition(role: BuiltinRole, overrides: Mapping[str, str]) -> RoleDefi
 
     :param role: The role being defined.
     :param overrides: The user's saved values by field name, e.g.
-        ``{"manual": "..."}``. Fields outside ``ROLE_OVERRIDE_FIELDS`` are ignored.
+        ``{"instruction": "..."}``. Fields outside ``ROLE_OVERRIDE_FIELDS`` are ignored.
     :returns: The user's effective definition.
     """
     return RoleDefinition(
         role=role,
         description=overrides.get("description", role.description),
         model=overrides.get("model"),
-        manual=overrides.get("manual") or role.default_manual(),
+        instruction=overrides.get("instruction", ""),
         customized=tuple(field for field in ROLE_OVERRIDE_FIELDS if field in overrides),
     )
 

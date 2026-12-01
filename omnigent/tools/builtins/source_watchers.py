@@ -21,7 +21,8 @@ class SourceWatchersTool(Tool):
         """Return the agent-facing contract."""
         return (
             "Give each source type that sessions follow, e.g. github.pull_request, to the "
-            "watcher whose manual covers it, and set how its events route. 'list' shows each "
+            "watcher whose manual or user instruction covers it, and set how its events "
+            "route. 'list' shows each "
             "source type in use with its watcher and its routing; 'assign' gives a type to a "
             "watcher, in place of the one it had; 'unassign' leaves a type to the built-in "
             "fallback watcher; 'route' sets the routing of a type: 'broker' sends each event "

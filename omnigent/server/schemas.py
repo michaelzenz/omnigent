@@ -58,7 +58,7 @@ from omnigent.onboarding.sandboxes.profiles import SandboxProfileSummary
 from omnigent.server.server_config import (
     GLOBALHUB_HOST_ID_MAX_CHARS,
     GLOBALHUB_ROLE_DESCRIPTION_MAX_CHARS,
-    GLOBALHUB_ROLE_MANUAL_MAX_CHARS,
+    GLOBALHUB_ROLE_INSTRUCTION_MAX_CHARS,
     GLOBALHUB_ROLE_MODEL_MAX_CHARS,
     GLOBALHUB_ROLE_RRULE_MAX_CHARS,
     GLOBALHUB_WORKSPACE_MAX_CHARS,
@@ -6453,10 +6453,10 @@ class GlobalHubRoleScheduleResponse(GlobalHubRoleSchedule):
 
 
 class GlobalHubRoleProfile(BaseModel):
-    """One of the caller's GlobalHub role definitions, without its manual.
+    """One of the caller's GlobalHub role definitions, without its manual and instruction.
 
     ``model`` is null when the role's sessions use the role agent's own model.
-    ``customized`` names the fields the caller overrode, e.g. ``["manual"]``.
+    ``customized`` names the fields the caller set, e.g. ``["instruction"]``.
     """
 
     object: Literal["agent.task.role_profile"] = "agent.task.role_profile"
@@ -6469,16 +6469,19 @@ class GlobalHubRoleProfile(BaseModel):
 
 
 class GlobalHubRoleProfileDetail(GlobalHubRoleProfile):
-    """A role definition with the manual attached to every turn of its sessions.
+    """A role definition with its manual and the caller's instruction.
 
-    ``default_description`` and ``default_manual`` are what a reset restores.
+    ``manual`` is the packaged manual, which the caller cannot change.
+    ``instruction`` is the caller's text, sent after the manual with every turn
+    of the role's sessions, and it wins when the two conflict; it is empty when
+    the caller wrote none. ``default_description`` is what a reset restores.
     ``schedulable`` says whether the caller can schedule runs of the role's
     session; ``schedule`` is null until the caller saves one.
     """
 
     manual: str
+    instruction: str
     default_description: str
-    default_manual: str
     schedulable: bool = False
     schedule: GlobalHubRoleScheduleResponse | None = None
 
@@ -6512,15 +6515,14 @@ _GlobalHubWatcherName = Annotated[str, Field(max_length=200), AfterValidator(_st
 
 
 class GlobalHubWatcher(BaseModel):
-    """One of the caller's GlobalHub watchers, without its manual.
+    """One of the caller's GlobalHub watchers, without its manual and instruction.
 
     A watcher is a role session that runs on its schedule and reports what
-    changed in the things its manual names. ``model`` is null while its session
-    uses the watcher agent's own model. ``customized`` is ``["manual"]`` when
-    the caller replaced the packaged template. ``schedule`` is null when the
-    watcher has none and so never runs. ``session_id`` is its current session,
-    null before its first run. ``builtin`` marks the fallback watcher, which
-    cannot be deleted. ``source_types`` are the source types the custodian
+    changed in the things that its manual and instruction name. ``model`` is
+    null while its session uses the watcher agent's own model. ``schedule`` is
+    null when the watcher has none and so never runs. ``session_id`` is its
+    current session, null before its first run. ``builtin`` marks the fallback
+    watcher, which cannot be deleted. ``source_types`` are the source types the custodian
     assigned to the watcher; for the fallback watcher, the types that sessions
     follow and no other watcher covers. ``cursor`` is what the watcher saved for
     its next run, e.g. the time of the newest message that it read, or null.
@@ -6531,7 +6533,6 @@ class GlobalHubWatcher(BaseModel):
     name: str
     description: str
     model: str | None
-    customized: list[Literal["manual"]]
     schedule: GlobalHubRoleScheduleResponse | None
     session_id: str | None
     created_at: int
@@ -6542,14 +6543,18 @@ class GlobalHubWatcher(BaseModel):
 
 
 class GlobalHubWatcherDetail(GlobalHubWatcher):
-    """A watcher with the manual attached to every turn of its session.
+    """A watcher with its manual and the caller's instruction.
 
-    ``default_manual`` is the packaged manual, which a reset restores: the
-    watcher template, or the fallback manual for the fallback watcher.
+    ``manual`` is the packaged manual, which the caller cannot change: the
+    watcher template with the "What to watch" section of the watcher's preset,
+    of the fallback watcher, or of a watcher that the caller added.
+    ``instruction`` is the caller's text, sent after the manual with every turn
+    of the watcher's session, and it wins when the two conflict; it is empty
+    when the caller wrote none.
     """
 
     manual: str
-    default_manual: str
+    instruction: str
 
 
 class GlobalHubWatcherList(BaseModel):
@@ -6560,25 +6565,27 @@ class GlobalHubWatcherList(BaseModel):
 
 
 class GlobalHubWatcherDefaults(BaseModel):
-    """What a new watcher starts from: the packaged manual template and a schedule rule."""
+    """What a new watcher starts from: its manual, an example instruction and a schedule rule."""
 
     object: Literal["agent.task.watcher_defaults"] = "agent.task.watcher_defaults"
     manual: str
+    instruction_example: str
     rrule: str
 
 
 class CreateGlobalHubWatcherRequest(BaseModel):
     """Create a watcher for the caller.
 
-    A null or blank ``manual`` uses the packaged template, and a null or blank
-    ``model`` the watcher agent's own model. Without ``schedule``, the watcher
-    runs every 10 minutes. Its session starts with its first run.
+    A null or blank ``instruction`` leaves the watcher without one, and a null
+    or blank ``model`` uses the watcher agent's own model. Without
+    ``schedule``, the watcher runs every 10 minutes. Its session starts with
+    its first run.
     """
 
     name: _GlobalHubWatcherName
     description: str = Field(default="", max_length=GLOBALHUB_ROLE_DESCRIPTION_MAX_CHARS)
     model: str | None = Field(default=None, max_length=GLOBALHUB_ROLE_MODEL_MAX_CHARS)
-    manual: str | None = Field(default=None, max_length=GLOBALHUB_ROLE_MANUAL_MAX_CHARS)
+    instruction: str | None = Field(default=None, max_length=GLOBALHUB_ROLE_INSTRUCTION_MAX_CHARS)
     schedule: GlobalHubRoleSchedule | None = None
 
     model_config = ConfigDict(extra="forbid")
@@ -6587,16 +6594,16 @@ class CreateGlobalHubWatcherRequest(BaseModel):
 class UpdateGlobalHubWatcherRequest(BaseModel):
     """Change fields of one of the caller's watchers.
 
-    Omitted fields keep their value. A null or blank ``manual`` restores the
-    packaged template, a null or blank ``model`` the watcher agent's own model,
-    and a null or blank ``description`` empties it. A null ``schedule`` deletes
-    the schedule, so the watcher no longer runs.
+    Omitted fields keep their value. A null or blank ``instruction`` removes
+    it, a null or blank ``model`` restores the watcher agent's own model, and a
+    null or blank ``description`` empties it. A null ``schedule`` deletes the
+    schedule, so the watcher no longer runs.
     """
 
     name: _GlobalHubWatcherName | None = None
     description: str | None = Field(default=None, max_length=GLOBALHUB_ROLE_DESCRIPTION_MAX_CHARS)
     model: str | None = Field(default=None, max_length=GLOBALHUB_ROLE_MODEL_MAX_CHARS)
-    manual: str | None = Field(default=None, max_length=GLOBALHUB_ROLE_MANUAL_MAX_CHARS)
+    instruction: str | None = Field(default=None, max_length=GLOBALHUB_ROLE_INSTRUCTION_MAX_CHARS)
     schedule: GlobalHubRoleSchedule | None = None
 
     model_config = ConfigDict(extra="forbid")
@@ -7917,16 +7924,17 @@ class CommitAgentSystemNoticeDraftRequest(BaseModel):
 
 
 class UpdateGlobalHubRoleProfileRequest(BaseModel):
-    """Override fields of the caller's role definition.
+    """Set fields of the caller's role definition.
 
-    Omitted fields keep their value; null or blank restores the field's default.
-    ``schedule`` applies only to a schedulable role; null deletes the saved
-    schedule, so the role gets no runs.
+    Omitted fields keep their value. Null or blank restores the default
+    description or model, and removes the instruction. ``schedule`` applies
+    only to a schedulable role; null deletes the saved schedule, so the role
+    gets no runs.
     """
 
     description: str | None = Field(default=None, max_length=GLOBALHUB_ROLE_DESCRIPTION_MAX_CHARS)
     model: str | None = Field(default=None, max_length=GLOBALHUB_ROLE_MODEL_MAX_CHARS)
-    manual: str | None = Field(default=None, max_length=GLOBALHUB_ROLE_MANUAL_MAX_CHARS)
+    instruction: str | None = Field(default=None, max_length=GLOBALHUB_ROLE_INSTRUCTION_MAX_CHARS)
     schedule: GlobalHubRoleSchedule | None = None
 
     model_config = ConfigDict(extra="forbid")

@@ -11,11 +11,13 @@ from omnigent.agent_tasks.default_watchers import (
     FALLBACK_WATCHER_DESCRIPTION,
     FALLBACK_WATCHER_NAME,
     DefaultWatcher,
+    custom_watcher_manual,
     ensure_fallback_watcher,
-    packaged_watcher_manual,
+    watcher_manual,
 )
 from omnigent.agent_tasks.role_schedules import DEFAULT_WATCHER_RRULE, require_role_schedule
 from omnigent.agent_tasks.roles import WATCHER_ROLE
+from omnigent.db.enum_codecs import WATCHER_PRESET
 from omnigent.entities import Watcher
 from omnigent.stores.role_schedule_store.sqlalchemy_store import SqlAlchemyRoleScheduleStore
 from omnigent.stores.watcher_store.sqlalchemy_store import SqlAlchemyWatcherStore
@@ -29,17 +31,18 @@ NOW = 1_800_000_000
 def test_a_default_watcher_runs_the_template_with_its_own_watch_section(
     default: DefaultWatcher,
 ) -> None:
-    template_head = WATCHER_ROLE.default_manual().partition("## What to watch")[0]
+    template = WATCHER_ROLE.manual().rstrip()
 
-    watch_section = default.manual().removeprefix(template_head)
+    watch_section = default.manual().removeprefix(f"{template}\n\n")
 
+    assert "## What to watch" not in template
     assert watch_section.startswith("## What to watch\n\n")
-    assert "Replace this example" not in watch_section
-    assert "Check the items that you already track" in watch_section
-    assert (
-        watch_section.rstrip().rpartition("\n\n")[2].startswith("If you do not have access to the")
-    )
+    assert "If you do not have access to the" in watch_section
     require_role_schedule(default.rrule, "UTC")
+
+
+def test_each_default_watcher_preset_has_a_stored_code() -> None:
+    assert {default.preset for default in DEFAULT_WATCHERS} == set(WATCHER_PRESET)
 
 
 def test_each_owner_gets_one_scheduled_fallback_watcher(db_uri: str) -> None:
@@ -53,9 +56,10 @@ def test_each_owner_gets_one_scheduled_fallback_watcher(db_uri: str) -> None:
     again = ensure(ALICE)
     bobs, single_user = ensure(BOB), ensure(None)
 
-    assert (first.name, first.description, first.manual, first.builtin) == (
+    assert (first.name, first.description, first.instruction, first.preset, first.builtin) == (
         FALLBACK_WATCHER_NAME,
         FALLBACK_WATCHER_DESCRIPTION,
+        None,
         None,
         True,
     )
@@ -91,8 +95,8 @@ def test_a_racing_call_returns_the_fallback_watcher_that_the_first_call_created(
     assert [watcher.id for watcher in watchers.list(owner_user_id=ALICE)] == [created.id]
 
 
-def test_only_the_fallback_watcher_runs_the_fallback_watch_section() -> None:
-    def watcher(*, builtin: bool) -> Watcher:
+def test_a_watcher_runs_the_watch_section_of_its_kind() -> None:
+    def watcher(*, builtin: bool = False, preset: str | None = None) -> Watcher:
         return Watcher(
             id=uuid.uuid4().hex,
             owner_user_id=ALICE,
@@ -101,15 +105,16 @@ def test_only_the_fallback_watcher_runs_the_fallback_watch_section() -> None:
             created_at=NOW,
             updated_at=NOW,
             builtin=builtin,
+            preset=preset,
         )
 
-    template = WATCHER_ROLE.default_manual()
-    template_head = template.partition("## What to watch")[0]
+    head = f"{WATCHER_ROLE.manual().rstrip()}\n\n## What to watch\n\n"
+    fallback = watcher_manual(watcher(builtin=True))
+    custom = watcher_manual(watcher())
 
-    fallback_section = packaged_watcher_manual(watcher(builtin=True)).removeprefix(template_head)
-
-    assert fallback_section.startswith(
-        "## What to watch\n\nYou are the built-in fallback watcher."
-    )
-    assert "[Followed sources]" in fallback_section
-    assert packaged_watcher_manual(watcher(builtin=False)) == template
+    assert fallback.startswith(f"{head}You are the built-in fallback watcher.")
+    assert "[Followed sources]" in fallback
+    for default in DEFAULT_WATCHERS:
+        assert watcher_manual(watcher(preset=default.preset)) == default.manual()
+    assert custom == custom_watcher_manual()
+    assert custom.startswith(f"{head}Check what the user instruction below names")

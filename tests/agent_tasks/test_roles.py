@@ -18,7 +18,7 @@ from omnigent.agent_tasks.session_labels import CUSTODIAN_ROLE_VALUE, ROLE_LABEL
 
 @pytest.mark.parametrize("role", BUILTIN_ROLES, ids=lambda role: role.key)
 def test_each_role_ships_a_self_contained_manual(role: BuiltinRole) -> None:
-    manual = role.default_manual()
+    manual = role.manual()
 
     assert manual.startswith(f"# {role.title} manual")
     # Hosts have no checkout of these docs, so manuals cannot point at one.
@@ -38,18 +38,19 @@ def test_definition_applies_overrides_over_defaults() -> None:
 
     default = role_definition(manager, {})
     custom = role_definition(
-        manager, {"manual": "Route nothing.", "model": "example-model", "unknown": "ignored"}
+        manager,
+        {"instruction": "Route nothing.", "model": "example-model", "manual": "ignored"},
     )
 
-    assert (default.description, default.model, default.customized) == (
+    assert (default.description, default.model, default.instruction, default.customized) == (
         manager.description,
         None,
+        "",
         (),
     )
-    assert default.manual == manager.default_manual()
-    assert (custom.description, custom.model, custom.manual) == (
+    assert (custom.description, custom.model, custom.instruction) == (
         manager.description,
         "example-model",
         "Route nothing.",
     )
-    assert custom.customized == ("model", "manual")
+    assert custom.customized == ("model", "instruction")

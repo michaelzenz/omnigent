@@ -97,7 +97,7 @@ def create_agent_task_roles_router(
 
     @router.get("/agent-tasks/roles/{role}/profile", response_model=GlobalHubRoleProfileDetail)
     async def get_role_profile(request: Request, role: str) -> GlobalHubRoleProfileDetail:
-        """Read one of the caller's role definitions, including its manual and schedule."""
+        """Read one of the caller's role definitions, with its manual, instruction and schedule."""
         user_id = require_user(request, auth_provider)
         defined_role = _require_role(role)
 
@@ -112,13 +112,14 @@ def create_agent_task_roles_router(
     async def update_role_profile(
         request: Request, role: str, body: UpdateGlobalHubRoleProfileRequest
     ) -> GlobalHubRoleProfileDetail:
-        """Override fields of the caller's role definition, or set its schedule.
+        """Set fields of the caller's role definition, or its schedule.
 
-        Omitted fields keep their value; null or blank restores the field's default.
-        A model must pass the same check as a session's model override, because
-        the role's sessions start with it. A schedule must repeat without an end,
-        at least 10 minutes apart. Both checks come before any save, so a refused
-        request changes nothing.
+        Omitted fields keep their value. Null or blank restores the default
+        description or model, and removes the instruction. The manual is
+        packaged and does not change. A model must pass the same check as a
+        session's model override, because the role's sessions start with it. A
+        schedule must repeat without an end, at least 10 minutes apart. Both
+        checks come before any save, so a refused request changes nothing.
         """
         user_id = require_user(request, auth_provider)
         defined_role = _require_role(role)
@@ -206,9 +207,9 @@ def _profile_detail(
 ) -> GlobalHubRoleProfileDetail:
     return GlobalHubRoleProfileDetail(
         **_profile(definition).model_dump(),
-        manual=definition.manual,
+        manual=definition.role.manual(),
+        instruction=definition.instruction,
         default_description=definition.role.description,
-        default_manual=definition.role.default_manual(),
         schedulable=schedulable,
         schedule=role_schedule_response(schedule),
     )

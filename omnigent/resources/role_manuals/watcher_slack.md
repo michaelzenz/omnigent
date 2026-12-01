@@ -15,9 +15,9 @@ sessions follow. This watcher covers the source types `slack.conversation` and
    - `is:thread with:@me`: the replies in the threads that I started or
      replied in, also when they do not mention me.
    - The messages that mention me or one of my user groups.
-   Skip the messages that "Ignore these messages" below lists. Skip also the
-   conversations and threads in "Do not watch", except the messages in them
-   that mention me.
+   Skip the messages that "Ignore these messages" below covers. Skip also the
+   conversations and threads that "Do not watch" covers, except the messages
+   in them that mention me.
 3. Group the messages that are left:
    - A message in a direct message or a group direct message belongs to its
      conversation. Look at `is_im` and `is_mpim`: a group direct message has
@@ -70,8 +70,8 @@ If you do not have access to the Slack MCP server, report it with `problem`
 
 ### Ignore these messages
 
-Skip a message of each kind below, unless it mentions me: a bot that mentions
-me still counts. Add a kind on its own line.
+Skip a message of each kind below, and of each kind that the user instruction
+adds, unless it mentions me: a bot that mentions me still counts.
 
 - My own messages.
 - Messages from apps and bots, e.g. ticket, code review, CI or deployment
@@ -85,7 +85,6 @@ me still counts. Add a kind on its own line.
 
 ### Do not watch
 
-Skip these conversations and threads, by link or name, one on each line, e.g.
-`#random`. Mentions of me still count in them.
-
-- (none)
+Skip the conversations and threads that the user instruction lists under "Do
+not watch", by link or name, e.g. `#random`. Mentions of me still count in
+them.

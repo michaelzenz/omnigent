@@ -31,7 +31,7 @@ from omnigent.server.auth import RESERVED_USER_LOCAL
 from omnigent.server.server_config import (
     GLOBALHUB_HOST_ID_MAX_CHARS,
     GLOBALHUB_ROLE_DESCRIPTION_MAX_CHARS,
-    GLOBALHUB_ROLE_MANUAL_MAX_CHARS,
+    GLOBALHUB_ROLE_INSTRUCTION_MAX_CHARS,
     GLOBALHUB_ROLE_MODEL_MAX_CHARS,
     GLOBALHUB_WORKSPACE_MAX_CHARS,
     SESSION_TITLE_INSTRUCTIONS_MAX_CHARS,
@@ -54,7 +54,7 @@ GLOBALHUB_ROLE_PREFERENCE_PREFIX = "globalhub_role:"
 _MAX_ROLE_OVERRIDE_BYTES = (
     GLOBALHUB_ROLE_DESCRIPTION_MAX_CHARS
     + GLOBALHUB_ROLE_MODEL_MAX_CHARS
-    + GLOBALHUB_ROLE_MANUAL_MAX_CHARS
+    + GLOBALHUB_ROLE_INSTRUCTION_MAX_CHARS
 ) * _JSON_MAX_BYTES_PER_CHAR + 256
 GLOBALHUB_ROLE_SESSION_PREFERENCE_PREFIX = "globalhub_role_session:"
 _MAX_SESSION_ID_BYTES = 256
@@ -163,7 +163,7 @@ class UserSettingsStore:
 
         :param role_key: The role's API key, e.g. ``"manager:default"``.
         :param user_id: The user, or ``None`` in single-user mode.
-        :returns: Saved values by field name, e.g. ``{"manual": "..."}``; empty
+        :returns: Saved values by field name, e.g. ``{"instruction": "..."}``; empty
             when the user saved none or the row is unreadable.
         """
         value = self._read(

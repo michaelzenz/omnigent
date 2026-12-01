@@ -31,9 +31,10 @@ def test_each_owner_lists_only_their_watchers_in_creation_order(
     second = store.create(
         uuid.uuid4().hex,
         owner_user_id=ALICE,
-        name="Ticket watcher",
+        name="Jira watcher",
         description="Tickets assigned to me",
-        manual="Watch my tickets.",
+        instruction="Skip the tickets of the ops project.",
+        preset="jira",
         model="example-model",
     )
     bobs = store.create(uuid.uuid4().hex, owner_user_id=BOB, name="Bob's watcher")
@@ -42,13 +43,25 @@ def test_each_owner_lists_only_their_watchers_in_creation_order(
     assert store.get(bobs.id, owner_user_id=ALICE) is None
     stored = store.get(second.id, owner_user_id=ALICE)
     assert stored is not None
-    assert (stored.description, stored.manual, stored.model, stored.conversation_id) == (
+    assert (
+        stored.description,
+        stored.instruction,
+        stored.preset,
+        stored.model,
+        stored.conversation_id,
+    ) == (
         "Tickets assigned to me",
-        "Watch my tickets.",
+        "Skip the tickets of the ops project.",
+        "jira",
         "example-model",
         None,
     )
-    assert (first.manual, first.model, first.role_key) == (None, None, f"watcher:{first.id}")
+    assert (first.instruction, first.preset, first.model, first.role_key) == (
+        None,
+        None,
+        None,
+        f"watcher:{first.id}",
+    )
 
 
 def test_each_owner_finds_only_their_own_builtin_watcher(db_uri: str) -> None:
@@ -73,16 +86,16 @@ def test_each_owner_finds_only_their_own_builtin_watcher(db_uri: str) -> None:
 def test_an_update_changes_only_the_fields_it_names(db_uri: str) -> None:
     store = SqlAlchemyWatcherStore(db_uri)
     watcher = store.create(
-        uuid.uuid4().hex, owner_user_id=ALICE, name="PR watcher", manual="Watch PRs."
+        uuid.uuid4().hex, owner_user_id=ALICE, name="PR watcher", instruction="Watch PRs."
     )
 
     named = store.update(watcher.id, owner_user_id=ALICE, conversation_id=SESSION_ID)
-    reset = store.update(watcher.id, owner_user_id=ALICE, manual=None, name="Release watcher")
+    reset = store.update(watcher.id, owner_user_id=ALICE, instruction=None, name="Release watcher")
     unchanged = store.update(watcher.id, owner_user_id=ALICE)
 
     assert named is not None and named.conversation_id == SESSION_ID
     assert reset is not None
-    assert (reset.name, reset.manual, reset.conversation_id) == (
+    assert (reset.name, reset.instruction, reset.conversation_id) == (
         "Release watcher",
         None,
         SESSION_ID,

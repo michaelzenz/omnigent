@@ -86,7 +86,8 @@ _CUSTODIAN_RUN_PROMPT = (
 )
 _WATCHER_RUN_PROMPT = (
     "[System: scheduled watcher run]\n"
-    "Follow your manual: check what it says to watch, and the sources listed below.\n"
+    "Follow your manual and the user instruction: check what they say to watch, and the "
+    "sources listed below.\n"
     '1. Report the current state of each item with watch_items action "observe", at '
     "most 100 items in each call. The server compares it with your last run and "
     "reports each change; do not report changes any other way.\n"
@@ -100,8 +101,8 @@ _SOURCE_TYPES_PROMPT = "[System: assign source types to watchers]"
 _SOURCE_TYPES_ADVICE = (
     "Sessions follow sources of the types below, and no watcher checks them yet. Follow "
     '"Assigning source types" in the Custodian manual: assign each type to the watcher '
-    "whose manual covers it with source_watchers, and leave a type unassigned when no "
-    "manual covers it."
+    "whose manual or user instruction covers it with source_watchers, and leave a type "
+    "unassigned when no watcher covers it."
 )
 _SOURCE_ROUTING_ADVICE = (
     'Types without a routing. Follow "Assigning source types" in the Custodian manual: set '
@@ -780,7 +781,10 @@ def _source_types_text(board: BoardStores, owner: str | None) -> str | None:
             f"- {use.source_type}: {use.subscriptions} subscription(s){example(use.source_type)}"
             for use in unassigned
         )
-        lines.append("Watchers (read a manual with pmv2_read path /v1/agent-tasks/watchers/<id>):")
+        lines.append(
+            "Watchers (read a manual and user instruction with pmv2_read path "
+            "/v1/agent-tasks/watchers/<id>):"
+        )
         if watchers:
             lines.extend(
                 f"- {watcher.id} {watcher.name}: {watcher.description or '(no description)'}"

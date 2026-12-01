@@ -214,6 +214,12 @@ SOURCE_ROUTING: dict[str, int] = {
     "broker": 2,
 }
 
+WATCHER_PRESET: dict[str, int] = {
+    "github": 1,
+    "slack": 2,
+    "jira": 3,
+}
+
 # Journal entry kinds. The column has no CHECK, so a new kind needs no migration.
 JOURNAL_ENTRY_KIND: dict[str, int] = {
     "status": 1,
@@ -517,6 +523,14 @@ def encode_source_routing(name: str) -> int:
 
 def decode_source_routing(code: int) -> str:
     return _decode(SOURCE_ROUTING, code, field="source_type_settings.routing")
+
+
+def encode_watcher_preset(name: str) -> int:
+    return _encode(WATCHER_PRESET, name, field="watchers.preset")
+
+
+def decode_watcher_preset(code: int) -> str:
+    return _decode(WATCHER_PRESET, code, field="watchers.preset")
 
 
 def encode_scheduled_task_execution_target(name: str) -> int:

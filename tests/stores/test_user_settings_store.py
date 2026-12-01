@@ -13,7 +13,7 @@ from omnigent.db.utils import get_or_create_engine
 from omnigent.server.server_config import (
     GLOBALHUB_HOST_ID_MAX_CHARS,
     GLOBALHUB_ROLE_DESCRIPTION_MAX_CHARS,
-    GLOBALHUB_ROLE_MANUAL_MAX_CHARS,
+    GLOBALHUB_ROLE_INSTRUCTION_MAX_CHARS,
     GLOBALHUB_ROLE_MODEL_MAX_CHARS,
     GLOBALHUB_WORKSPACE_MAX_CHARS,
     SESSION_TITLE_INSTRUCTIONS_MAX_CHARS,
@@ -175,7 +175,7 @@ def test_invalid_stored_globalhub_placement_is_ignored(
 
 
 def test_globalhub_role_overrides_are_kept_per_user_and_role(store: UserSettingsStore) -> None:
-    overrides = {"manual": "Alice manual.", "model": "example-model"}
+    overrides = {"instruction": "Alice instruction.", "model": "example-model"}
 
     store.save_globalhub_role_overrides(MANAGER_ROLE_KEY, overrides, user_id=ALICE)
 
@@ -193,7 +193,7 @@ def test_globalhub_settings_at_their_limits_read_back_as_emoji(store: UserSettin
     overrides = {
         "description": emoji * GLOBALHUB_ROLE_DESCRIPTION_MAX_CHARS,
         "model": emoji * GLOBALHUB_ROLE_MODEL_MAX_CHARS,
-        "manual": emoji * GLOBALHUB_ROLE_MANUAL_MAX_CHARS,
+        "instruction": emoji * GLOBALHUB_ROLE_INSTRUCTION_MAX_CHARS,
     }
     placement = GlobalHubPlacement(
         host_id=emoji * GLOBALHUB_HOST_ID_MAX_CHARS,
@@ -211,8 +211,8 @@ def test_globalhub_settings_at_their_limits_read_back_as_emoji(store: UserSettin
     "stored",
     [
         pytest.param(b"not json", id="not-json"),
-        pytest.param(b'["manual"]', id="not-object"),
-        pytest.param(b'{"manual": 7}', id="non-string-value"),
+        pytest.param(b'["instruction"]', id="not-object"),
+        pytest.param(b'{"instruction": 7}', id="non-string-value"),
     ],
 )
 def test_invalid_stored_role_overrides_are_ignored(

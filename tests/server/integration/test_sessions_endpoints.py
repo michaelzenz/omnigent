@@ -379,20 +379,21 @@ async def test_role_session_message_carries_role_manual_outside_history(
         await send(plain_session["id"])
         override = await client.put(
             f"/v1/agent-tasks/roles/{MANAGER_ROLE_KEY}/profile",
-            json={"manual": "Custom manager manual."},
+            json={"instruction": "Custom manager instruction."},
         )
         assert override.status_code == 200, override.text
         await send(role_session["id"])
 
     manager = builtin_role(MANAGER_ROLE_KEY)
     assert manager is not None
-    assert forwarded[0]["instructions"] == manager.default_manual()
+    assert forwarded[0]["instructions"] == manager.manual()
     assert "instructions" not in forwarded[1]
-    assert forwarded[2]["instructions"] == "Custom manager manual."
+    assert forwarded[2]["instructions"].startswith(manager.manual())
+    assert forwarded[2]["instructions"].endswith("\n\nCustom manager instruction.")
     items = await client.get(f"/v1/sessions/{role_session['id']}/items")
     persisted = json.dumps(items.json()["data"])
     assert "Task manager manual" not in persisted
-    assert "Custom manager manual." not in persisted
+    assert "Custom manager instruction." not in persisted
 
 
 async def test_manager_session_message_carries_its_roster_outside_history(

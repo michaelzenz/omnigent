@@ -1484,7 +1484,11 @@ class SqlWatcher(OmnigentBase):
     :param owner_user_id: Owning user, or ``None`` in single-user mode.
     :param name: The watcher's name, also the title of its session.
     :param description: What the watcher watches; may be empty.
-    :param manual: The user's manual, or ``None`` for the packaged template.
+    :param instruction: The user's instruction, sent after the watcher's manual,
+        or ``None`` when the user wrote none.
+    :param preset: A ``WATCHER_PRESET`` code: the default watcher whose packaged
+        "What to watch" section the watcher runs, or ``None`` for a watcher that
+        the user added.
     :param model: Model for the watcher's session, or ``None`` for the agent's own.
     :param builtin: Whether it is the built-in fallback watcher, which the user
         cannot delete.
@@ -1511,7 +1515,8 @@ class SqlWatcher(OmnigentBase):
     owner_user_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     name: Mapped[str] = mapped_column(String(256), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
-    manual: Mapped[str | None] = mapped_column(Text, nullable=True)
+    instruction: Mapped[str | None] = mapped_column(Text, nullable=True)
+    preset: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     model: Mapped[str | None] = mapped_column(String(256), nullable=True)
     builtin: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
     created_at: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -1520,9 +1525,10 @@ class SqlWatcher(OmnigentBase):
     cursor: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     __table_args__ = (
+        CheckConstraint("preset IN (1, 2, 3)", name="ck_watchers_preset"),
         # One owner's watchers in creation order.
         Index("ix_watchers_owner", "workspace_id", "owner_user_id", "created_at", "id"),
-        # The watcher behind a session, for the dispatcher and the turn manual.
+        # The watcher behind a session, for the dispatcher and the turn instructions.
         Index("ix_watchers_conversation", "workspace_id", "conversation_id"),
     )
 

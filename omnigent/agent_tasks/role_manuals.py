@@ -1,8 +1,8 @@
 """Per-turn instructions and context for GlobalHub role sessions.
 
-The server attaches a role session's manual to every turn as per-request
-instructions, and a manager's task roster as turn context, so neither is
-stored in the session's history.
+The server attaches a role session's manual and its owner's instruction to
+every turn as per-request instructions, and a manager's task roster as turn
+context, so none of them is stored in the session's history.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from omnigent.agent_tasks.board_stores import BoardStores, open_board_stores
-from omnigent.agent_tasks.default_watchers import packaged_watcher_manual
+from omnigent.agent_tasks.default_watchers import watcher_manual
 from omnigent.agent_tasks.roles import (
     MANAGER_ROLE_KEY,
     WATCHER_ROLE,
@@ -24,6 +24,11 @@ from omnigent.stores.user_settings_store import open_user_settings_store
 
 _MANAGER_IDS = "Your session id is {session_id}. Your manager id is {manager_id}."
 _WATCHER_IDS = "You are the watcher {name!r}. Your watcher id is {watcher_id}."
+_USER_INSTRUCTION = (
+    "# User instruction\n\n"
+    "The user wrote this instruction. Follow it together with the manual above. "
+    "When the two conflict, follow this instruction.\n\n{instruction}"
+)
 # About 200,000 tokens, at about four characters to a token.
 _ROSTER_MAX_CHARS = 800_000
 
@@ -43,11 +48,9 @@ def role_turn_instructions(
         session's owner and locates the owner's settings and board.
     :param request_instructions: Instructions the forwarded request already
         carries, e.g. ``None``; kept last when non-blank.
-    :returns: The owner's manual for the role (their override, else the
-        packaged default), then a manager's own ids, then any request
-        instructions. A watcher's manual is its own, else the packaged watcher
-        template (the fallback manual for the fallback watcher), followed by
-        its name and id.
+    :returns: The role's packaged manual, then a manager's ids or a watcher's
+        name and id, then the owner's instruction for the role or the watcher
+        when they wrote one, then any request instructions.
     """
     parts = _owner_parts(role, session_id, conversation_store)
     if isinstance(request_instructions, str) and request_instructions.strip():
@@ -138,26 +141,32 @@ def _owner_parts(role: BuiltinRole, session_id: str, conversation_store: Any) ->
     settings = open_user_settings_store(conversation_store)
     board = open_board_stores(conversation_store)
     if settings is None or board is None:
-        return [role.default_manual()]
+        return [role.manual()]
     # Without an owner grant (single-user mode) the local user's settings and board apply.
     owner = conversation_store.get_session_owner(session_id, owner_only=True)
     if role is WATCHER_ROLE:
         return _watcher_parts(session_id, board, owner)
     overrides = settings.get_globalhub_role_overrides(role.key, user_id=owner)
-    parts = [role_definition(role, overrides).manual]
+    parts = [role.manual()]
     if role.key == MANAGER_ROLE_KEY:
         manager = board.managers.get_by_conversation_id(session_id, owner_user_id=owner)
         if manager is not None:
             parts.append(_MANAGER_IDS.format(session_id=session_id, manager_id=manager.id))
-    return parts
+    return [*parts, *_instruction_parts(role_definition(role, overrides).instruction)]
 
 
 def _watcher_parts(session_id: str, board: BoardStores, owner: str | None) -> list[str]:
     watcher = board.watchers.get_by_conversation_id(session_id, owner_user_id=owner)
     if watcher is None:
         # The session of a deleted watcher is an ordinary session.
-        return [WATCHER_ROLE.default_manual()]
+        return [WATCHER_ROLE.manual()]
     return [
-        watcher.manual or packaged_watcher_manual(watcher),
+        watcher_manual(watcher),
         _WATCHER_IDS.format(name=watcher.name, watcher_id=watcher.id),
+        *_instruction_parts(watcher.instruction),
     ]
+
+
+def _instruction_parts(instruction: str | None) -> list[str]:
+    text = (instruction or "").strip()
+    return [_USER_INSTRUCTION.format(instruction=text)] if text else []

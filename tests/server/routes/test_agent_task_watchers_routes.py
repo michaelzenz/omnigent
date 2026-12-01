@@ -8,7 +8,10 @@ from typing import Any
 import httpx
 import pytest
 
-from omnigent.agent_tasks.roles import WATCHER_ROLE
+from omnigent.agent_tasks.default_watchers import (
+    custom_watcher_instruction_example,
+    custom_watcher_manual,
+)
 from omnigent.agent_tasks.session_labels import ROLE_LABEL, WATCHER_ROLE_VALUE
 from omnigent.entities import SESSION_EVENT_SOURCE
 from omnigent.server.routes import agent_task_watchers
@@ -45,22 +48,27 @@ async def _create(
     return response.json()
 
 
-async def test_a_new_watcher_starts_from_the_template_and_runs_every_10_minutes(
+async def test_a_new_watcher_runs_the_custom_manual_every_10_minutes(
     auth_client: httpx.AsyncClient,
 ) -> None:
     defaults = (await auth_client.get(f"{ROUTE}/defaults", headers=ALICE)).json()
 
     watcher = await _create(auth_client, description="  Pull requests on my tasks  ")
 
-    template = WATCHER_ROLE.default_manual()
-    assert template.startswith("# Watcher manual")
-    assert (defaults["manual"], defaults["rrule"]) == (template, EVERY_10_MINUTES)
-    assert (watcher["name"], watcher["description"], watcher["manual"]) == (
-        "PR watcher",
-        "Pull requests on my tasks",
-        template,
+    manual = custom_watcher_manual()
+    assert manual.startswith("# Watcher manual")
+    assert (defaults["manual"], defaults["instruction_example"], defaults["rrule"]) == (
+        manual,
+        custom_watcher_instruction_example(),
+        EVERY_10_MINUTES,
     )
-    assert (watcher["customized"], watcher["model"], watcher["session_id"]) == ([], None, None)
+    assert (
+        watcher["name"],
+        watcher["description"],
+        watcher["manual"],
+        watcher["instruction"],
+    ) == ("PR watcher", "Pull requests on my tasks", manual, "")
+    assert (watcher["model"], watcher["session_id"]) == (None, None)
     assert (watcher["builtin"], watcher["source_types"]) == (False, [])
     # Every 10 minutes from midnight, so the first run after 08:00 is 08:10.
     assert watcher["schedule"] == {
@@ -71,52 +79,53 @@ async def test_a_new_watcher_starts_from_the_template_and_runs_every_10_minutes(
     }
 
 
-async def test_a_watcher_keeps_its_own_manual_model_and_schedule(
+async def test_a_watcher_keeps_its_own_instruction_model_and_schedule(
     auth_client: httpx.AsyncClient,
 ) -> None:
     watcher = await _create(
-        auth_client, manual="Watch the release.", model="example-model", schedule=HOURLY
+        auth_client, instruction="Watch the release.", model="example-model", schedule=HOURLY
     )
 
     detail = (await auth_client.get(f"{ROUTE}/{watcher['id']}", headers=ALICE)).json()
     listed = (await auth_client.get(ROUTE, headers=ALICE)).json()["data"]
 
-    assert (detail["manual"], detail["customized"], detail["model"]) == (
+    assert (detail["manual"], detail["instruction"], detail["model"]) == (
+        custom_watcher_manual(),
         "Watch the release.",
-        ["manual"],
         "example-model",
     )
-    assert detail["default_manual"] == WATCHER_ROLE.default_manual()
     # 08:00 UTC is 09:00 in Berlin, so the next run is 09:30 there, 08:30 UTC.
     assert detail["schedule"]["next_run_at"] == NOW + 1_800
-    assert [(row["id"], "manual" in row) for row in listed if not row["builtin"]] == [
-        (watcher["id"], False)
-    ]
+    assert [
+        (row["id"], "manual" in row, "instruction" in row) for row in listed if not row["builtin"]
+    ] == [(watcher["id"], False, False)]
 
 
 async def test_an_update_changes_only_the_fields_it_names(auth_client: httpx.AsyncClient) -> None:
-    watcher = await _create(auth_client, manual="Watch the release.", model="example-model")
+    watcher = await _create(auth_client, instruction="Watch the release.", model="example-model")
     path = f"{ROUTE}/{watcher['id']}"
 
     renamed = await auth_client.patch(
         path, json={"name": " Release watcher ", "description": "Releases"}, headers=ALICE
     )
-    reset = await auth_client.patch(path, json={"manual": None, "model": "  "}, headers=ALICE)
+    reset = await auth_client.patch(path, json={"instruction": None, "model": "  "}, headers=ALICE)
+    fixed_manual = await auth_client.patch(path, json={"manual": "Watch nothing."}, headers=ALICE)
     off = await auth_client.patch(
         path, json={"schedule": {**HOURLY, "enabled": False}}, headers=ALICE
     )
     no_schedule = await auth_client.patch(path, json={"schedule": None}, headers=ALICE)
 
-    assert (renamed.json()["name"], renamed.json()["description"], renamed.json()["manual"]) == (
-        "Release watcher",
-        "Releases",
-        "Watch the release.",
-    )
-    assert (reset.json()["manual"], reset.json()["customized"], reset.json()["model"]) == (
-        WATCHER_ROLE.default_manual(),
-        [],
+    assert (
+        renamed.json()["name"],
+        renamed.json()["description"],
+        renamed.json()["instruction"],
+    ) == ("Release watcher", "Releases", "Watch the release.")
+    assert (reset.json()["manual"], reset.json()["instruction"], reset.json()["model"]) == (
+        custom_watcher_manual(),
+        "",
         None,
     )
+    assert fixed_manual.status_code == 422
     assert off.json()["schedule"] == {**HOURLY, "enabled": False, "next_run_at": None}
     assert (off.json()["name"], no_schedule.json()["schedule"]) == ("Release watcher", None)
 
@@ -273,13 +282,9 @@ async def test_the_fallback_watcher_checks_the_types_no_watcher_covers_and_stays
         fallback["id"]: [TICKET],
         watcher["id"]: [PULL_REQUEST],
     }
-    assert detail["default_manual"].startswith("# Watcher manual")
-    assert "You are the built-in fallback watcher." in detail["default_manual"]
-    assert (detail["manual"], detail["customized"], detail["source_types"]) == (
-        detail["default_manual"],
-        [],
-        [TICKET],
-    )
+    assert detail["manual"].startswith("# Watcher manual")
+    assert "You are the built-in fallback watcher." in detail["manual"]
+    assert (detail["instruction"], detail["source_types"]) == ("", [TICKET])
     assert refused.status_code == 409
     assert after_delete["source_types"] == [PULL_REQUEST, TICKET]
 

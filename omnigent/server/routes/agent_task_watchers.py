@@ -9,19 +9,22 @@ from __future__ import annotations
 import asyncio
 import uuid
 from collections import defaultdict
-from typing import Literal
 
 from fastapi import APIRouter, Request
 
 from omnigent.agent_tasks.board_stores import BoardStores
-from omnigent.agent_tasks.default_watchers import ensure_fallback_watcher, packaged_watcher_manual
+from omnigent.agent_tasks.default_watchers import (
+    custom_watcher_instruction_example,
+    custom_watcher_manual,
+    ensure_fallback_watcher,
+    watcher_manual,
+)
 from omnigent.agent_tasks.role_schedules import (
     DEFAULT_WATCHER_RRULE,
     require_role_schedule,
     save_role_schedule,
 )
 from omnigent.agent_tasks.role_sessions import RoleSessionStores, ensure_watcher_session
-from omnigent.agent_tasks.roles import WATCHER_ROLE
 from omnigent.agent_tasks.source_assignment import request_source_assignment
 from omnigent.db.utils import now_epoch
 from omnigent.entities import RoleSchedule, Watcher
@@ -131,10 +134,12 @@ def create_agent_task_watchers_router(
 
     @router.get("/agent-tasks/watchers/defaults", response_model=GlobalHubWatcherDefaults)
     async def get_watcher_defaults(request: Request) -> GlobalHubWatcherDefaults:
-        """Return what a new watcher starts from: the manual template and a schedule rule."""
+        """Return what a new watcher starts from: its manual, an example instruction and a rule."""
         require_user(request, auth_provider)
         return GlobalHubWatcherDefaults(
-            manual=WATCHER_ROLE.default_manual(), rrule=DEFAULT_WATCHER_RRULE
+            manual=custom_watcher_manual(),
+            instruction_example=custom_watcher_instruction_example(),
+            rrule=DEFAULT_WATCHER_RRULE,
         )
 
     @router.post("/agent-tasks/watchers", response_model=GlobalHubWatcherDetail)
@@ -158,7 +163,7 @@ def create_agent_task_watchers_router(
                 owner_user_id=user_id,
                 name=body.name,
                 description=body.description.strip(),
-                manual=_text_or_none(body.manual),
+                instruction=_text_or_none(body.instruction),
                 model=_text_or_none(body.model),
             )
             save_schedule(watcher, schedule, user_id)
@@ -170,7 +175,7 @@ def create_agent_task_watchers_router(
 
     @router.get("/agent-tasks/watchers/{watcher_id}", response_model=GlobalHubWatcherDetail)
     async def get_watcher(request: Request, watcher_id: str) -> GlobalHubWatcherDetail:
-        """Read one of the caller's watchers, including its manual and schedule."""
+        """Read one of the caller's watchers, with its manual, instruction and schedule."""
         user_id = require_user(request, auth_provider)
         return await asyncio.to_thread(
             lambda: detail(require_watcher(watcher_id, user_id), user_id)
@@ -202,7 +207,9 @@ def create_agent_task_watchers_router(
                 description=(
                     (body.description or "").strip() if "description" in fields else UNSET
                 ),
-                manual=_text_or_none(body.manual) if "manual" in fields else UNSET,
+                instruction=(
+                    _text_or_none(body.instruction) if "instruction" in fields else UNSET
+                ),
                 model=_text_or_none(body.model) if "model" in fields else UNSET,
             )
             if "schedule" in fields:
@@ -278,13 +285,11 @@ def _text_or_none(value: str | None) -> str | None:
 def _watcher(
     watcher: Watcher, schedule: RoleSchedule | None, source_types: list[str]
 ) -> GlobalHubWatcher:
-    customized: list[Literal["manual"]] = ["manual"] if watcher.manual is not None else []
     return GlobalHubWatcher(
         id=watcher.id,
         name=watcher.name,
         description=watcher.description,
         model=watcher.model,
-        customized=customized,
         schedule=role_schedule_response(schedule),
         session_id=watcher.conversation_id,
         created_at=watcher.created_at,
@@ -298,9 +303,8 @@ def _watcher(
 def _watcher_detail(
     watcher: Watcher, schedule: RoleSchedule | None, source_types: list[str]
 ) -> GlobalHubWatcherDetail:
-    default_manual = packaged_watcher_manual(watcher)
     return GlobalHubWatcherDetail(
         **_watcher(watcher, schedule, source_types).model_dump(),
-        manual=watcher.manual or default_manual,
-        default_manual=default_manual,
+        manual=watcher_manual(watcher),
+        instruction=watcher.instruction or "",
     )

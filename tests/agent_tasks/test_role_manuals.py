@@ -6,6 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
+from omnigent.agent_tasks.default_watchers import DEFAULT_WATCHERS
 from omnigent.agent_tasks.role_manuals import role_turn_context, role_turn_instructions
 from omnigent.agent_tasks.roles import (
     BROKER_ROLE_KEY,
@@ -39,29 +40,42 @@ def _conversation_store(db_uri: str, owner: str | None) -> SimpleNamespace:
     )
 
 
-def test_turn_instructions_use_the_session_owners_manual(db_uri: str) -> None:
+def _user_instruction(text: str) -> str:
+    return (
+        "# User instruction\n\n"
+        "The user wrote this instruction. Follow it together with the manual above. "
+        f"When the two conflict, follow this instruction.\n\n{text}"
+    )
+
+
+def test_turn_instructions_add_the_session_owners_instruction_after_the_manual(
+    db_uri: str,
+) -> None:
     settings = UserSettingsStore(db_uri)
     settings.save_globalhub_role_overrides(
-        MANAGER_ROLE_KEY, {"manual": "Alice's manual."}, user_id=ALICE
+        MANAGER_ROLE_KEY, {"instruction": "Alice's instruction."}, user_id=ALICE
     )
     settings.save_globalhub_role_overrides(
-        MANAGER_ROLE_KEY, {"manual": "Local manual."}, user_id=None
+        MANAGER_ROLE_KEY, {"instruction": "Local instruction."}, user_id=None
     )
+    manual = _manager().manual()
+    alice = _user_instruction("Alice's instruction.")
+    local = _user_instruction("Local instruction.")
 
     def instructions(owner: str | None) -> str:
         return role_turn_instructions(
             _manager(), SESSION_ID, _conversation_store(db_uri, owner), None
         )
 
-    assert instructions(ALICE) == "Alice's manual."
+    assert instructions(ALICE) == f"{manual}\n\n{alice}"
     # Single-user sessions have no owner grant and use the local user's settings.
-    assert instructions(None) == "Local manual."
-    assert instructions(BOB) == _manager().default_manual()
+    assert instructions(None) == f"{manual}\n\n{local}"
+    assert instructions(BOB) == manual
 
 
 def test_turn_instructions_keep_request_instructions_after_the_manual(db_uri: str) -> None:
     conversation_store = _conversation_store(db_uri, ALICE)
-    manual = _manager().default_manual()
+    manual = _manager().manual()
 
     assert role_turn_instructions(_manager(), SESSION_ID, conversation_store, "  ") == manual
     assert (
@@ -79,7 +93,7 @@ def test_a_managers_turns_name_its_session_and_manager_ids(db_uri: str) -> None:
     )
     broker = builtin_role(BROKER_ROLE_KEY)
     assert broker is not None
-    manual = _manager().default_manual()
+    manual = _manager().manual()
     ids = f"Your session id is {SESSION_ID}. Your manager id is {manager_id}."
 
     def instructions(role: BuiltinRole, owner: str, request: str | None = None) -> str:
@@ -90,7 +104,15 @@ def test_a_managers_turns_name_its_session_and_manager_ids(db_uri: str) -> None:
     assert instructions(_manager(), ALICE, "Be brief.") == f"{manual}\n\n{ids}\n\nBe brief."
     # Another user's manager row, and other roles, add no ids.
     assert instructions(_manager(), BOB) == manual
-    assert instructions(broker, ALICE) == broker.default_manual()
+    assert instructions(broker, ALICE) == broker.manual()
+    UserSettingsStore(db_uri).save_globalhub_role_overrides(
+        MANAGER_ROLE_KEY, {"instruction": "Route storage only."}, user_id=ALICE
+    )
+    instruction = _user_instruction("Route storage only.")
+    assert (
+        instructions(_manager(), ALICE, "Be brief.")
+        == f"{manual}\n\n{ids}\n\n{instruction}\n\nBe brief."
+    )
 
 
 def test_a_managers_turn_context_is_its_record_and_live_roster(db_uri: str) -> None:
@@ -175,29 +197,32 @@ def test_a_managers_turn_context_is_its_record_and_live_roster(db_uri: str) -> N
     assert context(broker, ALICE) is None
 
 
-def test_a_watchers_turns_carry_its_own_manual_else_the_template(db_uri: str) -> None:
+def test_a_watchers_turns_carry_its_packaged_manual_then_its_instruction(db_uri: str) -> None:
     watchers = SqlAlchemyWatcherStore(db_uri)
     watcher = watchers.create(
         "1e2d3c4b5a69788796a5b4c3d2e1f00f",
         owner_user_id=ALICE,
-        name="PR watcher",
-        manual="Watch the release.",
+        name="Slack watcher",
+        preset="slack",
+        instruction="Do not watch #random.",
     )
     watchers.update(watcher.id, owner_user_id=ALICE, conversation_id=SESSION_ID)
-    template = WATCHER_ROLE.default_manual()
-    ids = f"You are the watcher 'PR watcher'. Your watcher id is {watcher.id}."
+    slack = next(default for default in DEFAULT_WATCHERS if default.preset == "slack")
+    template = WATCHER_ROLE.manual()
+    ids = f"You are the watcher 'Slack watcher'. Your watcher id is {watcher.id}."
 
     def instructions(owner: str) -> str:
         return role_turn_instructions(
             WATCHER_ROLE, SESSION_ID, _conversation_store(db_uri, owner), None
         )
 
-    custom = instructions(ALICE)
-    watchers.update(watcher.id, owner_user_id=ALICE, manual=None)
-    default = instructions(ALICE)
+    with_instruction = instructions(ALICE)
+    watchers.update(watcher.id, owner_user_id=ALICE, instruction=None)
+    without_instruction = instructions(ALICE)
 
-    assert custom == f"Watch the release.\n\n{ids}"
-    assert default == f"{template}\n\n{ids}"
+    instruction = _user_instruction("Do not watch #random.")
+    assert with_instruction == f"{slack.manual()}\n\n{ids}\n\n{instruction}"
+    assert without_instruction == f"{slack.manual()}\n\n{ids}"
     # Another user's session, or a deleted watcher's, gets the template alone.
     assert instructions(BOB) == template
     watchers.delete(watcher.id, owner_user_id=ALICE)

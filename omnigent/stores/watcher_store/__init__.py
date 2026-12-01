@@ -35,7 +35,8 @@ class WatcherStore(ABC):
         owner_user_id: str | None,
         name: str,
         description: str = "",
-        manual: str | None = None,
+        instruction: str | None = None,
+        preset: str | None = None,
         model: str | None = None,
         builtin: bool = False,
     ) -> Watcher:
@@ -46,7 +47,9 @@ class WatcherStore(ABC):
         :param owner_user_id: Owning user, or ``None`` in single-user mode.
         :param name: The watcher's name, also the title of its session.
         :param description: What the watcher watches.
-        :param manual: The user's manual, or ``None`` for the packaged template.
+        :param instruction: The user's instruction, or ``None`` when there is none.
+        :param preset: The default watcher whose packaged section it runs, e.g.
+            ``"slack"``, or ``None`` for a watcher that the user added.
         :param model: Model for the watcher's session, or ``None`` for the
             watcher agent's own model.
         :param builtin: Whether it is the built-in fallback watcher.
@@ -79,7 +82,7 @@ class WatcherStore(ABC):
         owner_user_id: str | None,
         name: str = UNSET,
         description: str = UNSET,
-        manual: str | None = UNSET,
+        instruction: str | None = UNSET,
         model: str | None = UNSET,
         conversation_id: str | None = UNSET,
     ) -> Watcher | None:

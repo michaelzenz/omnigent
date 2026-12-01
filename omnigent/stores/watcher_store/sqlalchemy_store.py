@@ -19,6 +19,7 @@ from omnigent.db.db_models import (
     SqlWatchItem,
     current_workspace_id,
 )
+from omnigent.db.enum_codecs import decode_watcher_preset, encode_watcher_preset
 from omnigent.db.utils import (
     get_or_create_engine,
     make_named_managed_session_maker,
@@ -70,7 +71,8 @@ def _to_entity(row: SqlWatcher) -> Watcher:
         description=row.description,
         created_at=row.created_at,
         updated_at=row.updated_at,
-        manual=row.manual,
+        instruction=row.instruction,
+        preset=decode_watcher_preset(row.preset) if row.preset is not None else None,
         model=row.model,
         conversation_id=row.conversation_id,
         builtin=row.builtin,
@@ -122,7 +124,8 @@ class SqlAlchemyWatcherStore(WatcherStore):
         owner_user_id: str | None,
         name: str,
         description: str = "",
-        manual: str | None = None,
+        instruction: str | None = None,
+        preset: str | None = None,
         model: str | None = None,
         builtin: bool = False,
     ) -> Watcher:
@@ -136,7 +139,8 @@ class SqlAlchemyWatcherStore(WatcherStore):
                 owner_user_id=owner_user_id,
                 name=name,
                 description=description,
-                manual=manual,
+                instruction=instruction,
+                preset=encode_watcher_preset(preset) if preset is not None else None,
                 model=model,
                 builtin=builtin,
                 created_at=now,
@@ -192,7 +196,7 @@ class SqlAlchemyWatcherStore(WatcherStore):
         owner_user_id: str | None,
         name: str = UNSET,
         description: str = UNSET,
-        manual: str | None = UNSET,
+        instruction: str | None = UNSET,
         model: str | None = UNSET,
         conversation_id: str | None = UNSET,
     ) -> Watcher | None:
@@ -202,7 +206,7 @@ class SqlAlchemyWatcherStore(WatcherStore):
             for field, value in (
                 ("name", name),
                 ("description", description),
-                ("manual", manual),
+                ("instruction", instruction),
                 ("model", model),
                 ("conversation_id", conversation_id),
             )
