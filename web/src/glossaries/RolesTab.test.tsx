@@ -70,8 +70,8 @@ function profile(role: string, fields: Partial<RoleProfile> = {}): RoleProfile {
     model: null,
     customized: [],
     manual: "Default manual",
+    instruction: "",
     default_description: "Default description",
-    default_manual: "Default manual",
     schedulable: role === "custodian",
     schedule: null,
     ...fields,
@@ -113,7 +113,12 @@ function serveRoles(profiles: RoleProfile[]): void {
       ...Object.fromEntries(
         Object.entries(changes).map(([field, value]) => [
           field,
-          value ?? (field === "model" ? null : saved[`default_${field}` as keyof RoleProfile]),
+          value ??
+            (field === "description"
+              ? saved.default_description
+              : field === "instruction"
+                ? ""
+                : null),
         ]),
       ),
       ...(schedule === undefined ? {} : { schedule: savedSchedule(schedule) }),
@@ -198,17 +203,26 @@ describe("RolesTab", () => {
     expect(updateSession).not.toHaveBeenCalled();
   });
 
-  it("resets a customized manual to its default, which saves as null", async () => {
-    serveRoles([profile("broker", { manual: "My manual", customized: ["manual"] })]);
+  it("keeps the system manual closed and read-only, and saves a blank instruction as null", async () => {
+    serveRoles([
+      profile("broker", { instruction: "Route storage only.", customized: ["instruction"] }),
+    ]);
     renderTab();
     const broker = await card("broker");
+    const manual = await broker.findByRole("button", { name: "System manual" });
 
-    expect(await broker.findByText("Customized")).toBeInTheDocument();
-    fireEvent.click(broker.getByRole("button", { name: "Reset to default" }));
-    expect(broker.getByLabelText("Manual")).toHaveValue("Default manual");
+    expect(manual).toHaveAttribute("aria-expanded", "false");
+    expect(broker.queryByText("Default manual")).not.toBeInTheDocument();
+    fireEvent.click(manual);
+    expect(await broker.findByText("Default manual")).toBeInTheDocument();
+    expect(broker.queryByDisplayValue("Default manual")).not.toBeInTheDocument();
+    const instruction = broker.getByLabelText("User instruction");
+    expect(instruction).toHaveValue("Route storage only.");
+    fireEvent.change(instruction, { target: { value: "  " } });
     fireEvent.click(broker.getByRole("button", { name: "Save" }));
 
-    await waitFor(() => expect(savedBodies()).toEqual([{ manual: null }]));
+    await waitFor(() => expect(savedBodies()).toEqual([{ instruction: null }]));
+    expect(await broker.findByLabelText("User instruction")).toHaveValue("");
   });
 
   it("switches the role's running sessions to a new model", async () => {

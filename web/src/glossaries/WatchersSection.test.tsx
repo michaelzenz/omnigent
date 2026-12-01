@@ -57,7 +57,8 @@ vi.mock("@/components/ui/select", () => ({
 
 const fetchMock = vi.mocked(authenticatedFetch);
 const WATCHERS = "/v1/agent-tasks/watchers";
-const TEMPLATE = "# Watcher manual template";
+const MANUAL = "# Watcher manual";
+const EXAMPLE = "Watch the pull requests that sessions follow.";
 const EVERY_30_MINUTES = "FREQ=MINUTELY;INTERVAL=30";
 
 function watcher(id: string, fields: Partial<WatcherDetail> = {}): WatcherDetail {
@@ -66,15 +67,14 @@ function watcher(id: string, fields: Partial<WatcherDetail> = {}): WatcherDetail
     name: "PR watcher",
     description: "",
     model: null,
-    customized: [],
     schedule: { enabled: true, rrule: EVERY_30_MINUTES, timezone: "UTC", next_run_at: null },
     session_id: null,
     created_at: 1,
     updated_at: 1,
     builtin: false,
     source_types: [],
-    manual: TEMPLATE,
-    default_manual: TEMPLATE,
+    manual: MANUAL,
+    instruction: "",
     ...fields,
   };
 }
@@ -103,13 +103,17 @@ function serveWatchers(saved: WatcherDetail[], items: WatchItem[] = []): void {
     const path = decodeURIComponent(url.pathname);
     const method = init?.method ?? "GET";
     if (path === `${WATCHERS}/defaults`) {
-      return jsonResponse({ manual: TEMPLATE, rrule: EVERY_30_MINUTES });
+      return jsonResponse({
+        manual: MANUAL,
+        instruction_example: EXAMPLE,
+        rrule: EVERY_30_MINUTES,
+      });
     }
     if (path === WATCHERS && method === "POST") {
       const body = JSON.parse(String(init?.body)) as NewWatcher;
       const created = watcher("w-new", {
         name: body.name,
-        manual: body.manual ?? TEMPLATE,
+        instruction: body.instruction ?? "",
         schedule: { ...body.schedule, next_run_at: null },
       });
       byId.set(created.id, created);
@@ -142,13 +146,11 @@ function serveWatchers(saved: WatcherDetail[], items: WatchItem[] = []): void {
       return jsonResponse({ id: found.id, deleted: true, conversation_id: found.session_id });
     }
     if (method === "PATCH") {
-      const { manual, schedule, ...fields } = JSON.parse(String(init?.body)) as WatcherChanges;
+      const { instruction, schedule, ...fields } = JSON.parse(String(init?.body)) as WatcherChanges;
       const next: WatcherDetail = {
         ...found,
         ...fields,
-        ...(manual === undefined
-          ? {}
-          : { manual: manual ?? TEMPLATE, customized: manual === null ? [] : ["manual" as const] }),
+        ...(instruction === undefined ? {} : { instruction: instruction ?? "" }),
         ...(schedule === undefined ? {} : { schedule: { ...schedule, next_run_at: null } }),
       };
       byId.set(found.id, next);
@@ -195,14 +197,20 @@ afterEach(() => {
 });
 
 describe("WatchersSection", () => {
-  it("creates a watcher from the template that runs every 30 minutes", async () => {
+  it("creates a watcher that runs every 30 minutes, with the example instruction as a hint", async () => {
     serveWatchers([]);
     renderSection();
     expect(await screen.findByText("No watchers yet.")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Add watcher" }));
     const form = within(await screen.findByTestId("new-watcher-card"));
-    expect(await form.findByLabelText("Manual")).toHaveValue(TEMPLATE);
+    const instruction = await form.findByLabelText("User instruction");
+    expect(instruction).toHaveValue("");
+    expect(instruction).toHaveAttribute("placeholder", EXAMPLE);
+    expect(form.getByRole("button", { name: "System manual" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
     expect(form.getByRole("switch", { name: "Schedule" })).toBeChecked();
     expect(form.getByRole("button", { name: "Create watcher" })).toBeDisabled();
     fireEvent.change(form.getByLabelText("Name"), { target: { value: " PR watcher " } });
@@ -215,7 +223,7 @@ describe("WatchersSection", () => {
         name: "PR watcher",
         description: "",
         model: null,
-        manual: null,
+        instruction: null,
         schedule: { enabled: true, rrule: EVERY_30_MINUTES, timezone: localTimezone() },
       },
     ]);
@@ -225,8 +233,7 @@ describe("WatchersSection", () => {
     serveWatchers([
       watcher("w1", {
         session_id: "s-w1",
-        manual: "Watch the release.",
-        customized: ["manual"],
+        instruction: "Watch the release.",
         schedule: null,
       }),
     ]);
@@ -238,8 +245,9 @@ describe("WatchersSection", () => {
     );
 
     fireEvent.click(card.getByRole("button", { name: "PR watcher", expanded: false }));
-    fireEvent.click(await card.findByRole("button", { name: "Reset to default" }));
-    expect(card.getByLabelText("Manual")).toHaveValue(TEMPLATE);
+    const instruction = await card.findByLabelText("User instruction");
+    expect(instruction).toHaveValue("Watch the release.");
+    fireEvent.change(instruction, { target: { value: "" } });
     fireEvent.change(card.getByLabelText("Name"), { target: { value: "Release watcher" } });
     fireEvent.change(card.getByRole("combobox"), { target: { value: "model-a" } });
     fireEvent.click(card.getByRole("button", { name: "Save" }));
@@ -247,7 +255,9 @@ describe("WatchersSection", () => {
     expect(
       await card.findByText("Saved. 1 running session switched to the new model."),
     ).toBeInTheDocument();
-    expect(bodies("PATCH")).toEqual([{ name: "Release watcher", model: "model-a", manual: null }]);
+    expect(bodies("PATCH")).toEqual([
+      { name: "Release watcher", model: "model-a", instruction: null },
+    ]);
     expect(vi.mocked(updateSession).mock.calls).toEqual([["s-w1", { modelOverride: "model-a" }]]);
   });
 

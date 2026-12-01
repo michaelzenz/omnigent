@@ -11,8 +11,6 @@ export interface Watcher {
   description: string;
   /** ``null`` while the watcher's session uses the watcher agent's own model. */
   model: string | null;
-  /** ``["manual"]`` when the user replaced the manual template. */
-  customized: "manual"[];
   /** ``null`` when the watcher has no schedule, so it never runs. */
   schedule: RoleSchedule | null;
   /** The watcher's current session; ``null`` before its first run. */
@@ -28,34 +26,39 @@ export interface Watcher {
   source_types: string[];
 }
 
-/** A watcher with the manual sent on every turn, and the template that a reset restores. */
+/** A watcher with its fixed manual and the user's instruction, both sent on every turn. */
 export interface WatcherDetail extends Watcher {
+  /** The packaged manual, which the user cannot change. */
   manual: string;
-  default_manual: string;
+  /** The user's instruction, sent after the manual; empty when there is none. */
+  instruction: string;
 }
 
 /** What a new watcher starts from. */
 export interface WatcherDefaults {
+  /** The packaged manual of a watcher that the user adds. */
   manual: string;
+  /** An example instruction, shown in the empty instruction box. */
+  instruction_example: string;
   /** The schedule rule of a new watcher, e.g. ``"FREQ=MINUTELY;INTERVAL=10"``. */
   rrule: string;
 }
 
-/** A watcher to create; a ``null`` manual or model uses the default. */
+/** A watcher to create; a ``null`` instruction leaves it out, and a ``null`` model uses the default. */
 export interface NewWatcher {
   name: string;
   description: string;
   model: string | null;
-  manual: string | null;
+  instruction: string | null;
   schedule: RoleScheduleSettings;
 }
 
-/** Fields to change; ``null`` restores the default manual or model. */
+/** Fields to change; ``null`` removes the instruction or restores the default model. */
 export interface WatcherChanges {
   name?: string;
   description?: string;
   model?: string | null;
-  manual?: string | null;
+  instruction?: string | null;
   schedule?: RoleScheduleSettings;
 }
 
@@ -122,7 +125,7 @@ export function useWatchers() {
   });
 }
 
-/** One watcher with its manual and the manual template. */
+/** One watcher with its manual and instruction. */
 export function useWatcher(id: string) {
   return useQuery({
     queryKey: [...WATCHERS_QUERY_KEY, id],
@@ -130,7 +133,7 @@ export function useWatcher(id: string) {
   });
 }
 
-/** The manual template and the schedule rule that a new watcher starts from. */
+/** The manual, the example instruction and the schedule rule that a new watcher starts from. */
 export function useWatcherDefaults() {
   return useQuery({
     queryKey: ["globalhub-watcher-defaults"],

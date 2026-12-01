@@ -3,8 +3,8 @@ import { authenticatedFetch } from "@/lib/identity";
 import { apiErrorFromResponse, updateSession } from "@/lib/sessionsApi";
 import { fetchBoardRoles } from "./useGlobalHubRoles";
 
-/** A field of a role definition that the user can override. */
-export type RoleField = "description" | "model" | "manual";
+/** A field of a role definition that the user can set. */
+export type RoleField = "description" | "model" | "instruction";
 
 /** One of the user's GlobalHub role definitions, e.g. the broker. */
 export interface RoleProfileSummary {
@@ -14,7 +14,7 @@ export interface RoleProfileSummary {
   description: string;
   /** ``null`` while the role's sessions use the role agent's own model. */
   model: string | null;
-  /** The fields the user overrode. */
+  /** The fields the user set. */
   customized: RoleField[];
 }
 
@@ -33,18 +33,20 @@ export interface RoleSchedule extends RoleScheduleSettings {
   next_run_at: number | null;
 }
 
-/** A role definition with the manual sent on every turn, and what a reset restores. */
+/** A role definition with its fixed manual and the user's instruction, both sent on every turn. */
 export interface RoleProfile extends RoleProfileSummary {
+  /** The packaged manual, which the user cannot change. */
   manual: string;
+  /** The user's instruction, sent after the manual; empty when there is none. */
+  instruction: string;
   default_description: string;
-  default_manual: string;
   /** Whether the user can schedule runs of the role's session. */
   schedulable: boolean;
   /** The saved schedule, or null until the user saves one. */
   schedule: RoleSchedule | null;
 }
 
-/** Fields to save; ``null`` restores a field's default, and a null schedule deletes it. */
+/** Fields to save; ``null`` restores a default or removes the instruction or schedule. */
 export type RoleProfileChanges = Partial<Record<RoleField, string | null>> & {
   schedule?: RoleScheduleSettings | null;
 };
@@ -82,7 +84,7 @@ export function useRoleProfiles() {
   });
 }
 
-/** One role definition with its manual and defaults. */
+/** One role definition with its manual, instruction and defaults. */
 export function useRoleProfile(role: string) {
   return useQuery({
     queryKey: [...ROLE_PROFILES_QUERY_KEY, role],

@@ -26,10 +26,11 @@ import { absoluteTime, relativeTime } from "@/lib/relativeTime";
 import { localTimezone } from "@/lib/timezones";
 import {
   CollapsibleRoleCard,
-  ManualRow,
+  InstructionRow,
   RoleModelSelect,
   SavedStatus,
   SettingRow,
+  SystemManual,
 } from "./RoleFields";
 import {
   RoleScheduleField,
@@ -43,8 +44,8 @@ import {
 const NAME_MAX_CHARS = 200;
 const SCHEDULE_HINT =
   "When the watcher runs. Runs come at least 10 minutes apart; turn the schedule off to pause the watcher.";
-const MANUAL_HINT =
-  "What the watcher checks and how it reports. Sent with every turn of the watcher's session.";
+const INSTRUCTION_HINT =
+  "What the watcher checks beyond its system manual, and how. Sent after the system manual with every turn of the watcher's session. When the two conflict, the watcher follows your instruction.";
 
 /** The user's watchers: role sessions that run on a schedule and report what changed. */
 export function WatchersSection() {
@@ -56,8 +57,8 @@ export function WatchersSection() {
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-semibold">Watchers</h2>
           <p className="text-sm text-muted-foreground">
-            A watcher runs on its schedule, checks the items that its manual names, and reports each
-            change as an event.
+            A watcher runs on its schedule, checks the items that its manual and instruction name,
+            and reports each change as an event.
           </p>
         </div>
         <Button size="sm" disabled={adding} onClick={() => setAdding(true)}>
@@ -109,7 +110,7 @@ function NewWatcherForm({ defaults, onDone }: { defaults: WatcherDefaults; onDon
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [model, setModel] = useState<string | null>(null);
-  const [manual, setManual] = useState(defaults.manual);
+  const [instruction, setInstruction] = useState("");
   const [schedule, setSchedule] = useState(() =>
     scheduleDraft({
       enabled: true,
@@ -134,13 +135,13 @@ function NewWatcherForm({ defaults, onDone }: { defaults: WatcherDefaults; onDon
         onModel={setModel}
         onSchedule={setSchedule}
       />
-      <ManualRow
-        id={`${ids}-manual`}
-        value={manual}
-        defaultValue={defaults.manual}
-        customized={false}
-        hint={MANUAL_HINT}
-        onChange={setManual}
+      <SystemManual manual={defaults.manual} />
+      <InstructionRow
+        id={`${ids}-instruction`}
+        value={instruction}
+        hint={INSTRUCTION_HINT}
+        placeholder={defaults.instruction_example}
+        onChange={setInstruction}
       />
       <div className="flex flex-wrap items-center gap-2">
         <Button
@@ -153,7 +154,7 @@ function NewWatcherForm({ defaults, onDone }: { defaults: WatcherDefaults; onDon
                 name: name.trim(),
                 description,
                 model,
-                manual: manual === defaults.manual ? null : manual,
+                instruction: instruction.trim() === "" ? null : instruction,
                 schedule: scheduleSettings(schedule),
               },
               { onSuccess: onDone },
@@ -292,14 +293,14 @@ function SourceTypes({ watcher }: { watcher: Watcher }) {
   );
 }
 
-/** The changes to save: a manual equal to the template saves as ``null``, which resets it. */
+/** The changes to save: a blank instruction saves as ``null``, which removes it. */
 function changesFrom(
   watcher: WatcherDetail,
   draft: {
     name: string;
     description: string;
     model: string | null;
-    manual: string;
+    instruction: string;
     schedule: RoleScheduleDraft;
   },
 ): WatcherChanges {
@@ -308,8 +309,8 @@ function changesFrom(
   if (name !== watcher.name) changes.name = name;
   if (draft.description !== watcher.description) changes.description = draft.description;
   if (draft.model !== watcher.model) changes.model = draft.model;
-  if (draft.manual !== watcher.manual) {
-    changes.manual = draft.manual === watcher.default_manual ? null : draft.manual;
+  if (draft.instruction !== watcher.instruction) {
+    changes.instruction = draft.instruction.trim() === "" ? null : draft.instruction;
   }
   const schedule = scheduleChange(watcher.schedule, draft.schedule);
   if (schedule) changes.schedule = schedule;
@@ -329,9 +330,9 @@ function WatcherForm({
   const [name, setName] = useState(watcher.name);
   const [description, setDescription] = useState(watcher.description);
   const [model, setModel] = useState(watcher.model);
-  const [manual, setManual] = useState(watcher.manual);
+  const [instruction, setInstruction] = useState(watcher.instruction);
   const [schedule, setSchedule] = useState(() => scheduleDraft(watcher.schedule));
-  const changes = changesFrom(watcher, { name, description, model, manual, schedule });
+  const changes = changesFrom(watcher, { name, description, model, instruction, schedule });
   const changed = Object.keys(changes).length > 0;
   const invalid = name.trim() === "" || scheduleError(schedule) !== null;
   const ids = useId();
@@ -349,13 +350,12 @@ function WatcherForm({
         onModel={setModel}
         onSchedule={setSchedule}
       />
-      <ManualRow
-        id={`${ids}-manual`}
-        value={manual}
-        defaultValue={watcher.default_manual}
-        customized={watcher.customized.includes("manual")}
-        hint={MANUAL_HINT}
-        onChange={setManual}
+      <SystemManual manual={watcher.manual} />
+      <InstructionRow
+        id={`${ids}-instruction`}
+        value={instruction}
+        hint={INSTRUCTION_HINT}
+        onChange={setInstruction}
       />
       <div className="flex flex-wrap items-center gap-2">
         <Button

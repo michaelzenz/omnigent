@@ -13,10 +13,11 @@ import {
 } from "@/hooks/useGlobalHubRoleProfiles";
 import {
   CollapsibleRoleCard,
-  ManualRow,
+  InstructionRow,
   RoleModelSelect,
   SavedStatus,
   SettingRow,
+  SystemManual,
 } from "./RoleFields";
 import {
   RoleScheduleField,
@@ -37,7 +38,7 @@ export function RolesTab() {
   );
 }
 
-/** The broker, the manager and the custodian, each with its description, model and manual. */
+/** The broker, the manager and the custodian, each with its description, model and instruction. */
 function BuiltinRoles() {
   const profiles = useRoleProfiles();
   return (
@@ -104,13 +105,13 @@ function RoleSettings({ role }: { role: string }) {
   );
 }
 
-/** The changes to save: a value equal to its default saves as ``null``, which resets it. */
+/** The changes to save: a default or a blank instruction saves as ``null``, which resets it. */
 function changesFrom(
   profile: RoleProfile,
   draft: {
     description: string;
     model: string | null;
-    manual: string;
+    instruction: string;
     schedule: RoleScheduleDraft;
   },
 ): RoleProfileChanges {
@@ -120,8 +121,8 @@ function changesFrom(
       draft.description === profile.default_description ? null : draft.description;
   }
   if (draft.model !== profile.model) changes.model = draft.model;
-  if (draft.manual !== profile.manual) {
-    changes.manual = draft.manual === profile.default_manual ? null : draft.manual;
+  if (draft.instruction !== profile.instruction) {
+    changes.instruction = draft.instruction.trim() === "" ? null : draft.instruction;
   }
   const schedule = profile.schedulable
     ? scheduleChange(profile.schedule, draft.schedule)
@@ -142,9 +143,9 @@ function RoleForm({
 }) {
   const [description, setDescription] = useState(profile.description);
   const [model, setModel] = useState(profile.model);
-  const [manual, setManual] = useState(profile.manual);
+  const [instruction, setInstruction] = useState(profile.instruction);
   const [schedule, setSchedule] = useState(() => scheduleDraft(profile.schedule));
-  const changes = changesFrom(profile, { description, model, manual, schedule });
+  const changes = changesFrom(profile, { description, model, instruction, schedule });
   const changed = Object.keys(changes).length > 0;
   const invalid = profile.schedulable && scheduleError(schedule) !== null;
   const ids = useId();
@@ -193,13 +194,12 @@ function RoleForm({
           />
         </SettingRow>
       )}
-      <ManualRow
-        id={`${ids}-manual`}
-        value={manual}
-        defaultValue={profile.default_manual}
-        customized={customized("manual")}
-        hint="Sent with every turn of the role's sessions, from the next turn."
-        onChange={setManual}
+      <SystemManual manual={profile.manual} />
+      <InstructionRow
+        id={`${ids}-instruction`}
+        value={instruction}
+        hint="Sent after the system manual with every turn of the role's sessions, from the next turn. When the two conflict, the role follows your instruction."
+        onChange={setInstruction}
       />
       <div className="flex flex-wrap items-center gap-2">
         <Button

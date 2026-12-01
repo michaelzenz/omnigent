@@ -153,30 +153,53 @@ export function RoleModelSelect({
   );
 }
 
-/** A role's manual in Markdown, with a preview and a reset to the default manual. */
-export function ManualRow({
+/** A role's packaged manual: read-only, and closed until the user opens it. */
+export function SystemManual({ manual }: { manual: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} className="space-y-1.5">
+      <CollapsibleTrigger className="flex items-center gap-1.5 text-left text-sm font-medium">
+        {open ? (
+          <ChevronDownIcon className="size-4 shrink-0" aria-hidden />
+        ) : (
+          <ChevronRightIcon className="size-4 shrink-0" aria-hidden />
+        )}
+        System manual
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-1.5">
+        <div className="max-h-96 overflow-auto rounded-md border border-border p-3 text-ui">
+          <MessageResponse>{manual}</MessageResponse>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Omnigent provides this manual, and you cannot change it. Write your changes in the user
+          instruction.
+        </p>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+/** The user's instruction in Markdown, with a preview. */
+export function InstructionRow({
   id,
   value,
-  defaultValue,
-  customized,
   hint,
+  placeholder,
   onChange,
 }: {
   id: string;
   value: string;
-  defaultValue: string;
-  customized: boolean;
   hint: string;
-  onChange: (manual: string) => void;
+  placeholder?: string;
+  onChange: (instruction: string) => void;
 }) {
   const [preview, setPreview] = useState(false);
   return (
     <SettingRow
       id={id}
-      label="Manual"
-      customized={customized}
+      label="User instruction"
+      customized={false}
       hint={hint}
-      onReset={value === defaultValue ? undefined : () => onChange(defaultValue)}
       trailing={
         <Button
           variant="ghost"
@@ -195,9 +218,10 @@ export function ManualRow({
       ) : (
         <Textarea
           id={id}
-          rows={16}
+          rows={8}
           className="font-mono text-xs"
           value={value}
+          placeholder={placeholder}
           onChange={(event) => onChange(event.target.value)}
         />
       )}
