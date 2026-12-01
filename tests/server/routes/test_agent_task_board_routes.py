@@ -239,6 +239,28 @@ async def test_a_priority_filter_keeps_one_prioritys_cards_and_the_counts_cover_
     assert out_of_range.status_code == 422
 
 
+async def test_hide_resolved_keeps_the_active_and_idle_cards_also_in_a_search(
+    auth_client: httpx.AsyncClient, db_uri: str
+) -> None:
+    fix_docs = _task(db_uri, "Fix the docs", priority=1)
+    fix_logs = _task(db_uri, "Fix the logs", state="idle", priority=0)
+    resolved = _task(db_uri, "Fix the retries", state="agent-resolved", priority=1)
+    cache = _task(db_uri, "Cache", priority=0)
+    for flagged in (cache, resolved):
+        SqlAlchemyTaskStore(db_uri).update(flagged, owner_user_id=ALICE_ID, has_update=True)
+
+    unresolved = await _board(auth_client, hide_resolved="true")
+    found = await _board(auth_client, hide_resolved="true", q="fix")
+    whole = await _board(auth_client)
+
+    assert [card["id"] for card in unresolved["data"]] == [cache, fix_logs, fix_docs]
+    assert {card["id"] for card in found["data"]} == {fix_docs, fix_logs}
+    assert [read["priority_counts"] for read in (unresolved, found, whole)] == [[2, 1, 0, 0]] * 3
+    # The news of a resolved task counts only while resolved tasks show.
+    assert unresolved["priority_update_counts"] == [1, 0, 0, 0]
+    assert whole["priority_update_counts"] == [1, 1, 0, 0]
+
+
 class _DirectionEmbedder:
     """Embeds each known text as its given direction; any other text fails the test."""
 

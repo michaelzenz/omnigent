@@ -167,10 +167,12 @@ async function fetchBoard(
   page: BoardPageParam,
   query: string,
   priority: number | null,
+  hideResolved: boolean,
 ): Promise<AgentTaskBoard> {
   const params = new URLSearchParams({ limit: String(BOARD_PAGE_SIZE) });
   if (query) params.set("q", query);
   if (priority !== null) params.set("priority", String(priority));
+  if (hideResolved) params.set("hide_resolved", "true");
   if (page && "after" in page) params.set("after", page.after);
   if (page && "before" in page) params.set("before", page.before);
   return readJson(await authenticatedFetch(`/v1/agent-tasks/board?${params}`));
@@ -197,10 +199,14 @@ async function fetchManagers(after: string | null = null): Promise<AgentManager[
  * again, from the first. The pages drop when the board closes, so it opens at
  * its top.
  */
-export function useGlobalHubBoard(query = "", priority: number | null = null) {
+export function useGlobalHubBoard(
+  query = "",
+  priority: number | null = null,
+  hideResolved = false,
+) {
   return useInfiniteQuery({
-    queryKey: [...GLOBALHUB_TASKS_QUERY_KEY, "board", query, priority],
-    queryFn: ({ pageParam }) => fetchBoard(pageParam, query, priority),
+    queryKey: [...GLOBALHUB_TASKS_QUERY_KEY, "board", query, priority, hideResolved],
+    queryFn: ({ pageParam }) => fetchBoard(pageParam, query, priority, hideResolved),
     initialPageParam: null as BoardPageParam,
     getNextPageParam: (page): BoardPageParam | undefined =>
       page.next_cursor ? { after: page.next_cursor } : undefined,
@@ -217,13 +223,15 @@ export function useGlobalHubBoard(query = "", priority: number | null = null) {
 /**
  * How many active and idle tasks on the whole board have each priority, and how
  * many live tasks have news, from the board read that the cards use;
- * ``undefined`` until that read loads.
+ * ``undefined`` until that read loads. With ``hideResolved``, the counts of
+ * tasks with news leave out the agent-resolved tasks.
  */
 export function useBoardPriorityCounts(
   query = "",
   priority: number | null = null,
+  hideResolved = false,
 ): BoardPriorityCounts | undefined {
-  const page = useGlobalHubBoard(query, priority).data?.pages[0];
+  const page = useGlobalHubBoard(query, priority, hideResolved).data?.pages[0];
   if (page?.priority_counts === undefined) return undefined;
   return { tasks: page.priority_counts, updates: page.priority_update_counts ?? [] };
 }

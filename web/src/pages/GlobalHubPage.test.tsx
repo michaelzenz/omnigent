@@ -20,11 +20,20 @@ vi.mock("@/globalhub/GlobalHubSettingsDialog", () => ({
     open ? <div data-testid="globalhub-settings-dialog" /> : null,
 }));
 vi.mock("@/globalhub/TaskBoard", () => ({
-  TaskBoard: ({ query, priority }: { query?: string; priority?: number | null }) => (
+  TaskBoard: ({
+    query,
+    priority,
+    hideResolved,
+  }: {
+    query?: string;
+    priority?: number | null;
+    hideResolved?: boolean;
+  }) => (
     <div
       data-testid="globalhub-task-board"
       data-query={query ?? ""}
       data-priority={priority ?? "all"}
+      data-hide-resolved={String(Boolean(hideResolved))}
     />
   ),
 }));
@@ -181,5 +190,28 @@ describe("GlobalHubPage", () => {
       "2",
       "2",
     ]);
+  });
+
+  it("hides resolved tasks with the Hide resolved switch, remembers it, and keeps it in a search", async () => {
+    const settings = { host_id: "host_laptop", workspace: "/srv", report_new_sessions: true };
+    const board = () => screen.getByTestId("globalhub-task-board");
+    const toggle = () => screen.getByRole("switch", { name: "Hide resolved" });
+    renderPage(settings);
+    const before = [board().dataset.hideResolved, toggle().getAttribute("aria-checked")];
+
+    fireEvent.click(toggle());
+    const turnedOn = [board().dataset.hideResolved, toggle().getAttribute("aria-checked")];
+    cleanup();
+    renderPage(settings);
+    const remembered = board().dataset.hideResolved;
+    fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), {
+      target: { value: "retries" },
+    });
+    await waitFor(() => expect(board().dataset.query).toBe("retries"));
+
+    expect(before).toEqual(["false", "false"]);
+    expect(turnedOn).toEqual(["true", "true"]);
+    expect(remembered).toBe("true");
+    expect(board().dataset.hideResolved).toBe("true");
   });
 });

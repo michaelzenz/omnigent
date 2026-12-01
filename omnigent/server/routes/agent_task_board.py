@@ -58,7 +58,7 @@ MAX_BOARD_QUERY_CHARS = 200
 #: The longest cursor a board read takes.
 MAX_BOARD_CURSOR_CHARS = 80
 _PRIORITIES = range(4)
-_PRIORITY_COUNT_STATES = ("active", "idle")
+_UNRESOLVED_STATES = ("active", "idle")
 
 
 def create_agent_task_board_router(
@@ -105,6 +105,7 @@ def create_agent_task_board_router(
         after: str | None = Query(default=None, max_length=MAX_BOARD_CURSOR_CHARS),
         before: str | None = Query(default=None, max_length=MAX_BOARD_CURSOR_CHARS),
         priority: int | None = Query(default=None, ge=0, le=3),
+        hide_resolved: bool = Query(default=False),
     ) -> AgentTaskBoard:
         """Read a page of ``limit`` live tasks on the caller's board as cards, in board order.
 
@@ -119,11 +120,13 @@ def create_agent_task_board_router(
         session no longer exists is left off its card. The count of tasks
         without a manager, the counts of active and idle tasks at each
         priority, and the counts of tasks with news at each priority cover the
-        whole board.
+        whole board. ``hide_resolved`` keeps only the active and idle tasks,
+        also in a search, and the counts of tasks with news then count only them.
         """
         user_id = require_user(request, auth_provider)
         if after is not None and before is not None:
             raise OmnigentError("pass after or before, not both", code=ErrorCode.INVALID_INPUT)
+        states = _UNRESOLVED_STATES if hide_resolved else LIVE_TASK_STATES
         words = query_words(q)
         matches: dict[str, BoardMatch] = {}
         if words:
@@ -145,6 +148,7 @@ def create_agent_task_board_router(
                 search_index,
                 query_vector,
                 priority,
+                states,
             )
             tasks = [match.task for match in found]
             matches = {match.task.id: match for match in found}
@@ -157,6 +161,7 @@ def create_agent_task_board_router(
                 _board_cursor_position(after),
                 _board_cursor_position(before),
                 priority,
+                states,
             )
         task_ids = [task.id for task in tasks]
         workers, assets, unmanaged_count, priority_counts, update_counts = await asyncio.gather(
@@ -168,12 +173,12 @@ def create_agent_task_board_router(
             asyncio.to_thread(
                 board.tasks.count_by_priority,
                 owner_user_id=user_id,
-                states=_PRIORITY_COUNT_STATES,
+                states=_UNRESOLVED_STATES,
             ),
             asyncio.to_thread(
                 board.tasks.count_by_priority,
                 owner_user_id=user_id,
-                states=LIVE_TASK_STATES,
+                states=states,
                 has_update=True,
             ),
         )
@@ -240,6 +245,7 @@ def _search(
     search_index: TaskSearchIndex | None = None,
     query_vector: list[float] | None = None,
     priority: int | None = None,
+    states: Sequence[str] = LIVE_TASK_STATES,
 ) -> tuple[list[BoardMatch], str | None, str | None]:
     """
     Return a page of the live tasks that match a query, and its two cursors.
@@ -247,11 +253,9 @@ def _search(
     With a query vector, the keyword matches and the tasks near the query in
     meaning share one ranking. When the vectors cannot be read, the search
     keeps the keyword matches in their own order. ``priority`` keeps only the
-    tasks of that priority.
+    tasks of that priority, and ``states`` only the tasks in those states.
     """
-    tasks = board.tasks.list(
-        owner_user_id=owner_user_id, states=LIVE_TASK_STATES, priority=priority
-    )
+    tasks = board.tasks.list(owner_user_id=owner_user_id, states=states, priority=priority)
     task_ids = [task.id for task in tasks]
     workers = board.workers.list_for_tasks(task_ids, owner_user_id=owner_user_id)
     sessions = conversations.get_conversations(
@@ -341,39 +345,51 @@ def _live_tasks(
     after: tuple[int, str] | None,
     before: tuple[int, str] | None,
     priority: int | None = None,
+    states: Sequence[str] = LIVE_TASK_STATES,
 ) -> tuple[list[Task], str | None, str | None]:
     """Return a page of the owner's live tasks in board order, and its two cursors.
 
     A ``before`` read that reaches the top of the board returns the first page,
     and an ``after`` read with no task after its cursor returns the page before
     the cursor, so a page read again after the board changed is not empty.
-    ``priority`` keeps only the tasks of that priority.
+    ``priority`` keeps only the tasks of that priority, and ``states`` only the
+    tasks in those states.
     """
     if before is not None:
         nearest = _live_tasks_beside(
-            tasks, owner_user_id, limit + 1, before=before, priority=priority
+            tasks, owner_user_id, limit + 1, before=before, priority=priority, states=states
         )[-limit - 1 :]
         if len(nearest) <= limit:
-            return _live_tasks(tasks, owner_user_id, limit, None, None, priority)
+            return _live_tasks(tasks, owner_user_id, limit, None, None, priority, states)
         page = nearest[-limit:]
         more_after = bool(
             _live_tasks_beside(
-                tasks, owner_user_id, 1, after=_board_position(page[-1]), priority=priority
+                tasks,
+                owner_user_id,
+                1,
+                after=_board_position(page[-1]),
+                priority=priority,
+                states=states,
             )
         )
         return page, _board_cursor(page[-1]) if more_after else None, _board_cursor(page[0])
-    nearest = _live_tasks_beside(tasks, owner_user_id, limit + 1, after=after, priority=priority)[
-        : limit + 1
-    ]
+    nearest = _live_tasks_beside(
+        tasks, owner_user_id, limit + 1, after=after, priority=priority, states=states
+    )[: limit + 1]
     if not nearest and after is not None:
-        return _live_tasks(tasks, owner_user_id, limit, None, after, priority)
+        return _live_tasks(tasks, owner_user_id, limit, None, after, priority, states)
     page = nearest[:limit]
     more_before = (
         after is not None
         and bool(page)
         and bool(
             _live_tasks_beside(
-                tasks, owner_user_id, 1, before=_board_position(page[0]), priority=priority
+                tasks,
+                owner_user_id,
+                1,
+                before=_board_position(page[0]),
+                priority=priority,
+                states=states,
             )
         )
     )
@@ -392,8 +408,9 @@ def _live_tasks_beside(
     after: tuple[int, str] | None = None,
     before: tuple[int, str] | None = None,
     priority: int | None = None,
+    states: Sequence[str] = LIVE_TASK_STATES,
 ) -> list[Task]:
-    """Return each live state's ``limit`` tasks nearest to a board position, in board order."""
+    """Return each state's ``limit`` tasks nearest to a board position, in board order."""
     # The board index orders one state at a time, so read each state and merge.
     per_state = [
         tasks.list(
@@ -404,7 +421,7 @@ def _live_tasks_beside(
             before=before,
             priority=priority,
         )
-        for state in LIVE_TASK_STATES
+        for state in states
     ]
     return list(heapq.merge(*per_state, key=_board_position, reverse=True))
 

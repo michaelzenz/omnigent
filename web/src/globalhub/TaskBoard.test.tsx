@@ -65,14 +65,23 @@ function serveBoard(page: (read: BoardRead) => AgentTaskBoard): void {
   });
 }
 
-function renderBoard(query?: string, priority: number | null = null): QueryClient {
+function renderBoard(
+  query?: string,
+  priority: number | null = null,
+  hideResolved = false,
+): QueryClient {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <TooltipProvider>
           <GlobalHubChatProvider>
-            <TaskBoard scrollRoot={{ current: null }} query={query} priority={priority} />
+            <TaskBoard
+              scrollRoot={{ current: null }}
+              query={query}
+              priority={priority}
+              hideResolved={hideResolved}
+            />
           </GlobalHubChatProvider>
         </TooltipProvider>
       </MemoryRouter>
@@ -323,6 +332,41 @@ describe("TaskBoard", () => {
         .filter((path) => path.startsWith(BOARD_PATH))
         .map((path) => new URL(path, "http://board.example.com").searchParams.get("priority"));
       expect(priorities).toEqual([sent]);
+    },
+  );
+
+  it.each([
+    {
+      query: undefined,
+      priority: null,
+      text: "No unresolved tasks.",
+      testId: "globalhub-no-tasks",
+    },
+    {
+      query: undefined,
+      priority: 1,
+      text: "No unresolved P1 tasks.",
+      testId: "globalhub-no-tasks",
+    },
+    {
+      query: "fix",
+      priority: null,
+      text: 'No unresolved tasks match "fix".',
+      testId: "globalhub-no-matches",
+    },
+  ])(
+    "hides the resolved tasks with Hide resolved, and says so when none is shown: $text",
+    async ({ query, priority, text, testId }) => {
+      serveBoard(() => ({ data: [], has_more: false, unmanaged_count: 0 }));
+
+      renderBoard(query, priority, true);
+
+      expect(await screen.findByTestId(testId)).toHaveTextContent(text);
+      const sent = fetchMock.mock.calls
+        .map(([input]) => String(input))
+        .filter((path) => path.startsWith(BOARD_PATH))
+        .map((path) => new URL(path, "http://board.example.com").searchParams.get("hide_resolved"));
+      expect(sent).toEqual(["true"]);
     },
   );
 
