@@ -6512,6 +6512,7 @@ def _strip_required_text(value: str) -> str:
 
 
 _GlobalHubWatcherName = Annotated[str, Field(max_length=200), AfterValidator(_strip_required_text)]
+GlobalHubWatcherPreset = Literal["github", "slack", "jira"]
 
 
 class GlobalHubWatcher(BaseModel):
@@ -6526,12 +6527,15 @@ class GlobalHubWatcher(BaseModel):
     assigned to the watcher; for the fallback watcher, the types that sessions
     follow and no other watcher covers. ``cursor`` is what the watcher saved for
     its next run, e.g. the time of the newest message that it read, or null.
+    ``preset`` names the packaged "What to watch" section of the watcher's
+    manual, or is null for the default manual.
     """
 
     object: Literal["agent.task.watcher"] = "agent.task.watcher"
     id: str
     name: str
     description: str
+    preset: GlobalHubWatcherPreset | None = None
     model: str | None
     schedule: GlobalHubRoleScheduleResponse | None
     session_id: str | None
@@ -6564,26 +6568,41 @@ class GlobalHubWatcherList(BaseModel):
     data: list[GlobalHubWatcher]
 
 
+class GlobalHubWatcherPresetOption(BaseModel):
+    """A packaged manual that a new watcher can run, with the name and description it suggests."""
+
+    preset: GlobalHubWatcherPreset
+    name: str
+    description: str
+    manual: str
+
+
 class GlobalHubWatcherDefaults(BaseModel):
-    """What a new watcher starts from: its manual, an example instruction and a schedule rule."""
+    """What a new watcher starts from: its manual, an example instruction and a schedule rule.
+
+    ``manual`` is the default manual; ``presets`` are the other packaged
+    manuals that a new watcher can run.
+    """
 
     object: Literal["agent.task.watcher_defaults"] = "agent.task.watcher_defaults"
     manual: str
     instruction_example: str
     rrule: str
+    presets: list[GlobalHubWatcherPresetOption] = Field(default_factory=list)
 
 
 class CreateGlobalHubWatcherRequest(BaseModel):
     """Create a watcher for the caller.
 
-    A null or blank ``instruction`` leaves the watcher without one, and a null
-    or blank ``model`` uses the watcher agent's own model. Without
-    ``schedule``, the watcher runs every 10 minutes. Its session starts with
-    its first run.
+    A null ``preset`` runs the default manual. A null or blank ``instruction``
+    leaves the watcher without one, and a null or blank ``model`` uses the
+    watcher agent's own model. Without ``schedule``, the watcher runs every 10
+    minutes. Its session starts with its first run.
     """
 
     name: _GlobalHubWatcherName
     description: str = Field(default="", max_length=GLOBALHUB_ROLE_DESCRIPTION_MAX_CHARS)
+    preset: GlobalHubWatcherPreset | None = None
     model: str | None = Field(default=None, max_length=GLOBALHUB_ROLE_MODEL_MAX_CHARS)
     instruction: str | None = Field(default=None, max_length=GLOBALHUB_ROLE_INSTRUCTION_MAX_CHARS)
     schedule: GlobalHubRoleSchedule | None = None

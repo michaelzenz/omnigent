@@ -4,11 +4,16 @@ import type { RoleSchedule, RoleScheduleSettings } from "@/hooks/useGlobalHubRol
 import { authenticatedFetch } from "@/lib/identity";
 import { apiErrorFromResponse, updateSession } from "@/lib/sessionsApi";
 
+/** A packaged "What to watch" section that a watcher's manual can include. */
+export type WatcherPreset = "github" | "slack" | "jira";
+
 /** One of the user's watchers: a role session that runs on its schedule and reports changes. */
 export interface Watcher {
   id: string;
   name: string;
   description: string;
+  /** The packaged section of the watcher's manual; ``null`` for the default manual. */
+  preset: WatcherPreset | null;
   /** ``null`` while the watcher's session uses the watcher agent's own model. */
   model: string | null;
   /** ``null`` when the watcher has no schedule, so it never runs. */
@@ -34,20 +39,32 @@ export interface WatcherDetail extends Watcher {
   instruction: string;
 }
 
+/** A packaged manual that a new watcher can run, with the name and description it suggests. */
+export interface WatcherPresetOption {
+  preset: WatcherPreset;
+  name: string;
+  description: string;
+  manual: string;
+}
+
 /** What a new watcher starts from. */
 export interface WatcherDefaults {
-  /** The packaged manual of a watcher that the user adds. */
+  /** The default packaged manual of a watcher that the user adds. */
   manual: string;
   /** An example instruction, shown in the empty instruction box. */
   instruction_example: string;
   /** The schedule rule of a new watcher, e.g. ``"FREQ=MINUTELY;INTERVAL=10"``. */
   rrule: string;
+  /** The other packaged manuals that a new watcher can run. */
+  presets: WatcherPresetOption[];
 }
 
 /** A watcher to create; a ``null`` instruction leaves it out, and a ``null`` model uses the default. */
 export interface NewWatcher {
   name: string;
   description: string;
+  /** ``null`` runs the default manual. */
+  preset: WatcherPreset | null;
   model: string | null;
   instruction: string | null;
   schedule: RoleScheduleSettings;

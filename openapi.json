@@ -5065,7 +5065,7 @@
       },
       "CreateGlobalHubWatcherRequest": {
         "additionalProperties": false,
-        "description": "Create a watcher for the caller.\n\nA null or blank `instruction` leaves the watcher without one, and a null\nor blank `model` uses the watcher agent's own model. Without\n`schedule`, the watcher runs every 10 minutes. Its session starts with\nits first run.",
+        "description": "Create a watcher for the caller.\n\nA null `preset` runs the default manual. A null or blank `instruction`\nleaves the watcher without one, and a null or blank `model` uses the\nwatcher agent's own model. Without `schedule`, the watcher runs every 10\nminutes. Its session starts with its first run.",
         "properties": {
           "description": {
             "default": "",
@@ -5101,6 +5101,22 @@
             "maxLength": 200,
             "title": "Name",
             "type": "string"
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "enum": [
+                  "github",
+                  "slack",
+                  "jira"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset"
           },
           "schedule": {
             "anyOf": [
@@ -7260,7 +7276,7 @@
         "type": "object"
       },
       "GlobalHubWatcher": {
-        "description": "One of the caller's GlobalHub watchers, without its manual and instruction.\n\nA watcher is a role session that runs on its schedule and reports what\nchanged in the things that its manual and instruction name. `model` is\nnull while its session uses the watcher agent's own model. `schedule` is\nnull when the watcher has none and so never runs. `session_id` is its\ncurrent session, null before its first run. `builtin` marks the fallback\nwatcher, which cannot be deleted. `source_types` are the source types the custodian\nassigned to the watcher; for the fallback watcher, the types that sessions\nfollow and no other watcher covers. `cursor` is what the watcher saved for\nits next run, e.g. the time of the newest message that it read, or null.",
+        "description": "One of the caller's GlobalHub watchers, without its manual and instruction.\n\nA watcher is a role session that runs on its schedule and reports what\nchanged in the things that its manual and instruction name. `model` is\nnull while its session uses the watcher agent's own model. `schedule` is\nnull when the watcher has none and so never runs. `session_id` is its\ncurrent session, null before its first run. `builtin` marks the fallback\nwatcher, which cannot be deleted. `source_types` are the source types the custodian\nassigned to the watcher; for the fallback watcher, the types that sessions\nfollow and no other watcher covers. `cursor` is what the watcher saved for\nits next run, e.g. the time of the newest message that it read, or null.\n`preset` names the packaged \"What to watch\" section of the watcher's\nmanual, or is null for the default manual.",
         "properties": {
           "builtin": {
             "title": "Builtin",
@@ -7310,6 +7326,22 @@
             "default": "agent.task.watcher",
             "title": "Object",
             "type": "string"
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "enum": [
+                  "github",
+                  "slack",
+                  "jira"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset"
           },
           "schedule": {
             "anyOf": [
@@ -7361,7 +7393,7 @@
         "type": "object"
       },
       "GlobalHubWatcherDefaults": {
-        "description": "What a new watcher starts from: its manual, an example instruction and a schedule rule.",
+        "description": "What a new watcher starts from: its manual, an example instruction and a schedule rule.\n\n`manual` is the default manual; `presets` are the other packaged\nmanuals that a new watcher can run.",
         "properties": {
           "instruction_example": {
             "title": "Instruction Example",
@@ -7376,6 +7408,13 @@
             "default": "agent.task.watcher_defaults",
             "title": "Object",
             "type": "string"
+          },
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/GlobalHubWatcherPresetOption"
+            },
+            "title": "Presets",
+            "type": "array"
           },
           "rrule": {
             "title": "Rrule",
@@ -7488,6 +7527,22 @@
             "title": "Object",
             "type": "string"
           },
+          "preset": {
+            "anyOf": [
+              {
+                "enum": [
+                  "github",
+                  "slack",
+                  "jira"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset"
+          },
           "schedule": {
             "anyOf": [
               {
@@ -7560,6 +7615,40 @@
           "data"
         ],
         "title": "GlobalHubWatcherList",
+        "type": "object"
+      },
+      "GlobalHubWatcherPresetOption": {
+        "description": "A packaged manual that a new watcher can run, with the name and description it suggests.",
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "manual": {
+            "title": "Manual",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "preset": {
+            "enum": [
+              "github",
+              "slack",
+              "jira"
+            ],
+            "title": "Preset",
+            "type": "string"
+          }
+        },
+        "required": [
+          "preset",
+          "name",
+          "description",
+          "manual"
+        ],
+        "title": "GlobalHubWatcherPresetOption",
         "type": "object"
       },
       "GlobalHubWatcherSessionResponse": {
@@ -24583,7 +24672,7 @@
     },
     "/v1/agent-tasks/watchers/defaults": {
       "get": {
-        "description": "Return what a new watcher starts from: its manual, an example instruction and a rule.",
+        "description": "Return what a new watcher starts from: its manuals, an example instruction, a rule.",
         "operationId": "get_watcher_defaults_v1_agent_tasks_watchers_defaults_get",
         "responses": {
           "200": {

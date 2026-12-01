@@ -154,18 +154,28 @@ export function RoleModelSelect({
 }
 
 /** A role's packaged manual: read-only, and closed until the user opens it. */
-export function SystemManual({ manual }: { manual: string }) {
+export function SystemManual({
+  manual,
+  action,
+}: {
+  manual: string;
+  /** Shown after the title, e.g. a choice of the manual to run. */
+  action?: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="space-y-1.5">
-      <CollapsibleTrigger className="flex items-center gap-1.5 text-left text-sm font-medium">
-        {open ? (
-          <ChevronDownIcon className="size-4 shrink-0" aria-hidden />
-        ) : (
-          <ChevronRightIcon className="size-4 shrink-0" aria-hidden />
-        )}
-        System manual
-      </CollapsibleTrigger>
+      <div className="flex flex-wrap items-center gap-2">
+        <CollapsibleTrigger className="flex items-center gap-1.5 text-left text-sm font-medium">
+          {open ? (
+            <ChevronDownIcon className="size-4 shrink-0" aria-hidden />
+          ) : (
+            <ChevronRightIcon className="size-4 shrink-0" aria-hidden />
+          )}
+          System manual
+        </CollapsibleTrigger>
+        {action}
+      </div>
       <CollapsibleContent className="space-y-1.5">
         <div className="max-h-96 overflow-auto rounded-md border border-border p-3 text-ui">
           <MessageResponse>{manual}</MessageResponse>

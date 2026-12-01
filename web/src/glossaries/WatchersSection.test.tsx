@@ -60,12 +60,19 @@ const WATCHERS = "/v1/agent-tasks/watchers";
 const MANUAL = "# Watcher manual";
 const EXAMPLE = "Watch the pull requests that sessions follow.";
 const EVERY_30_MINUTES = "FREQ=MINUTELY;INTERVAL=30";
+const GITHUB_PRESET = {
+  preset: "github",
+  name: "GitHub watcher",
+  description: "Review requests and my pull requests.",
+  manual: "# GitHub watcher manual",
+} as const;
 
 function watcher(id: string, fields: Partial<WatcherDetail> = {}): WatcherDetail {
   return {
     id,
     name: "PR watcher",
     description: "",
+    preset: null,
     model: null,
     schedule: { enabled: true, rrule: EVERY_30_MINUTES, timezone: "UTC", next_run_at: null },
     session_id: null,
@@ -107,12 +114,14 @@ function serveWatchers(saved: WatcherDetail[], items: WatchItem[] = []): void {
         manual: MANUAL,
         instruction_example: EXAMPLE,
         rrule: EVERY_30_MINUTES,
+        presets: [GITHUB_PRESET],
       });
     }
     if (path === WATCHERS && method === "POST") {
       const body = JSON.parse(String(init?.body)) as NewWatcher;
       const created = watcher("w-new", {
         name: body.name,
+        preset: body.preset,
         instruction: body.instruction ?? "",
         schedule: { ...body.schedule, next_run_at: null },
       });
@@ -222,6 +231,37 @@ describe("WatchersSection", () => {
       {
         name: "PR watcher",
         description: "",
+        preset: null,
+        model: null,
+        instruction: null,
+        schedule: { enabled: true, rrule: EVERY_30_MINUTES, timezone: localTimezone() },
+      },
+    ]);
+  });
+
+  it("creates a watcher that runs a preset manual, with the preset's name and description", async () => {
+    serveWatchers([]);
+    renderSection();
+    fireEvent.click(await screen.findByRole("button", { name: "Add watcher" }));
+    const form = within(await screen.findByTestId("new-watcher-card"));
+
+    fireEvent.change(within(await form.findByTestId("watcher-preset")).getByRole("combobox"), {
+      target: { value: "github" },
+    });
+    expect(form.getByLabelText("Name")).toHaveValue(GITHUB_PRESET.name);
+    expect(form.getByLabelText("Description")).toHaveValue(GITHUB_PRESET.description);
+    expect(form.getByLabelText("User instruction")).not.toHaveAttribute("placeholder");
+    fireEvent.click(form.getByRole("button", { name: "System manual" }));
+    expect(await form.findByText("GitHub watcher manual")).toBeInTheDocument();
+    fireEvent.click(form.getByRole("button", { name: "Create watcher" }));
+
+    expect(await screen.findByTestId("watcher-card-w-new")).toBeInTheDocument();
+    expect(screen.getByText("GitHub manual")).toBeInTheDocument();
+    expect(bodies("POST")).toEqual([
+      {
+        name: GITHUB_PRESET.name,
+        description: GITHUB_PRESET.description,
+        preset: "github",
         model: null,
         instruction: null,
         schedule: { enabled: true, rrule: EVERY_30_MINUTES, timezone: localTimezone() },

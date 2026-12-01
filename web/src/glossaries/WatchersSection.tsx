@@ -3,6 +3,13 @@ import { PlusIcon, Trash2Icon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,6 +21,8 @@ import {
   type WatcherChanges,
   type WatcherDefaults,
   type WatcherDetail,
+  type WatcherPreset,
+  type WatcherPresetOption,
   useCreateWatcher,
   useDeleteWatcher,
   useSaveWatcher,
@@ -46,6 +55,12 @@ const SCHEDULE_HINT =
   "When the watcher runs. Runs come at least 10 minutes apart; turn the schedule off to pause the watcher.";
 const INSTRUCTION_HINT =
   "What the watcher checks beyond its system manual, and how. Sent after the system manual with every turn of the watcher's session. When the two conflict, the watcher follows your instruction.";
+const DEFAULT_PRESET = "default";
+const PRESET_LABELS: Record<WatcherPreset, string> = {
+  github: "GitHub",
+  slack: "Slack",
+  jira: "Jira",
+};
 
 /** The user's watchers: role sessions that run on a schedule and report what changed. */
 export function WatchersSection() {
@@ -105,8 +120,40 @@ function NewWatcherCard({ onDone }: { onDone: () => void }) {
   );
 }
 
+function PresetSelect({
+  presets,
+  value,
+  onChange,
+}: {
+  presets: WatcherPresetOption[];
+  value: WatcherPreset | null;
+  onChange: (preset: WatcherPreset | null) => void;
+}) {
+  return (
+    <div data-testid="watcher-preset">
+      <Select
+        value={value ?? DEFAULT_PRESET}
+        onValueChange={(next) => onChange(next === DEFAULT_PRESET ? null : (next as WatcherPreset))}
+      >
+        <SelectTrigger aria-label="The system manual to run" className="h-8 w-48">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={DEFAULT_PRESET}>Default</SelectItem>
+          {presets.map((option) => (
+            <SelectItem key={option.preset} value={option.preset}>
+              {PRESET_LABELS[option.preset]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
 function NewWatcherForm({ defaults, onDone }: { defaults: WatcherDefaults; onDone: () => void }) {
   const create = useCreateWatcher();
+  const [preset, setPreset] = useState<WatcherPreset | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [model, setModel] = useState<string | null>(null);
@@ -121,8 +168,21 @@ function NewWatcherForm({ defaults, onDone }: { defaults: WatcherDefaults; onDon
   );
   const ids = useId();
   const invalid = name.trim() === "" || scheduleError(schedule) !== null;
+  const chosen = defaults.presets.find((option) => option.preset === preset);
+  const choosePreset = (next: WatcherPreset | null) => {
+    const option = defaults.presets.find((entry) => entry.preset === next);
+    if (name.trim() === "" || name === chosen?.name) setName(option?.name ?? "");
+    if (description.trim() === "" || description === chosen?.description) {
+      setDescription(option?.description ?? "");
+    }
+    setPreset(next);
+  };
   return (
     <div className="space-y-4">
+      <SystemManual
+        manual={chosen?.manual ?? defaults.manual}
+        action={<PresetSelect presets={defaults.presets} value={preset} onChange={choosePreset} />}
+      />
       <WatcherFields
         ids={ids}
         name={name}
@@ -135,12 +195,11 @@ function NewWatcherForm({ defaults, onDone }: { defaults: WatcherDefaults; onDon
         onModel={setModel}
         onSchedule={setSchedule}
       />
-      <SystemManual manual={defaults.manual} />
       <InstructionRow
         id={`${ids}-instruction`}
         value={instruction}
         hint={INSTRUCTION_HINT}
-        placeholder={defaults.instruction_example}
+        placeholder={preset === null ? defaults.instruction_example : undefined}
         onChange={setInstruction}
       />
       <div className="flex flex-wrap items-center gap-2">
@@ -153,6 +212,7 @@ function NewWatcherForm({ defaults, onDone }: { defaults: WatcherDefaults; onDon
               {
                 name: name.trim(),
                 description,
+                preset,
                 model,
                 instruction: instruction.trim() === "" ? null : instruction,
                 schedule: scheduleSettings(schedule),
@@ -185,11 +245,19 @@ function WatcherCard({ watcher }: { watcher: Watcher }) {
         testId={`watcher-card-${watcher.id}`}
         title={watcher.name}
         badges={
-          watcher.builtin && (
-            <Badge variant="secondary" title="Built in: checks the source types no watcher covers">
-              Built-in
-            </Badge>
-          )
+          <>
+            {watcher.builtin && (
+              <Badge
+                variant="secondary"
+                title="Built in: checks the source types no watcher covers"
+              >
+                Built-in
+              </Badge>
+            )}
+            {watcher.preset && (
+              <Badge variant="outline">{PRESET_LABELS[watcher.preset]} manual</Badge>
+            )}
+          </>
         }
         actions={
           <>

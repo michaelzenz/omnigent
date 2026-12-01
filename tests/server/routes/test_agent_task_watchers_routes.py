@@ -9,6 +9,7 @@ import httpx
 import pytest
 
 from omnigent.agent_tasks.default_watchers import (
+    DEFAULT_WATCHERS,
     custom_watcher_instruction_example,
     custom_watcher_manual,
 )
@@ -62,13 +63,38 @@ async def test_a_new_watcher_runs_the_custom_manual_every_10_minutes(
         custom_watcher_instruction_example(),
         EVERY_10_MINUTES,
     )
+    assert defaults["presets"] == [
+        {
+            "preset": default.preset,
+            "name": default.name,
+            "description": default.description,
+            "manual": default.manual(),
+        }
+        for default in DEFAULT_WATCHERS
+    ]
     assert (
         watcher["name"],
         watcher["description"],
         watcher["manual"],
         watcher["instruction"],
     ) == ("PR watcher", "Pull requests on my tasks", manual, "")
-    assert (watcher["model"], watcher["session_id"]) == (None, None)
+    assert (watcher["preset"], watcher["model"], watcher["session_id"]) == (None, None, None)
+
+
+async def test_a_new_watcher_runs_the_packaged_manual_of_its_preset(
+    auth_client: httpx.AsyncClient,
+) -> None:
+    slack = next(default for default in DEFAULT_WATCHERS if default.preset == "slack")
+
+    watcher = await _create(auth_client, "My Slack watcher", preset="slack")
+    unknown = await auth_client.post(ROUTE, json={"name": "x", "preset": "linear"}, headers=ALICE)
+
+    assert (watcher["preset"], watcher["manual"], watcher["instruction"]) == (
+        "slack",
+        slack.manual(),
+        "",
+    )
+    assert unknown.status_code == 422
     assert (watcher["builtin"], watcher["source_types"]) == (False, [])
     # Every 10 minutes from midnight, so the first run after 08:00 is 08:10.
     assert watcher["schedule"] == {

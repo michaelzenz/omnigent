@@ -9,11 +9,13 @@ from __future__ import annotations
 import asyncio
 import uuid
 from collections import defaultdict
+from typing import cast
 
 from fastapi import APIRouter, Request
 
 from omnigent.agent_tasks.board_stores import BoardStores
 from omnigent.agent_tasks.default_watchers import (
+    DEFAULT_WATCHERS,
     custom_watcher_instruction_example,
     custom_watcher_manual,
     ensure_fallback_watcher,
@@ -42,6 +44,8 @@ from omnigent.server.schemas import (
     GlobalHubWatcherDeleted,
     GlobalHubWatcherDetail,
     GlobalHubWatcherList,
+    GlobalHubWatcherPreset,
+    GlobalHubWatcherPresetOption,
     GlobalHubWatcherSessionResponse,
     UpdateGlobalHubWatcherRequest,
 )
@@ -134,12 +138,21 @@ def create_agent_task_watchers_router(
 
     @router.get("/agent-tasks/watchers/defaults", response_model=GlobalHubWatcherDefaults)
     async def get_watcher_defaults(request: Request) -> GlobalHubWatcherDefaults:
-        """Return what a new watcher starts from: its manual, an example instruction and a rule."""
+        """Return what a new watcher starts from: its manuals, an example instruction, a rule."""
         require_user(request, auth_provider)
         return GlobalHubWatcherDefaults(
             manual=custom_watcher_manual(),
             instruction_example=custom_watcher_instruction_example(),
             rrule=DEFAULT_WATCHER_RRULE,
+            presets=[
+                GlobalHubWatcherPresetOption(
+                    preset=cast(GlobalHubWatcherPreset, default.preset),
+                    name=default.name,
+                    description=default.description,
+                    manual=default.manual(),
+                )
+                for default in DEFAULT_WATCHERS
+            ],
         )
 
     @router.post("/agent-tasks/watchers", response_model=GlobalHubWatcherDetail)
@@ -164,6 +177,7 @@ def create_agent_task_watchers_router(
                 name=body.name,
                 description=body.description.strip(),
                 instruction=_text_or_none(body.instruction),
+                preset=body.preset,
                 model=_text_or_none(body.model),
             )
             save_schedule(watcher, schedule, user_id)
@@ -289,6 +303,7 @@ def _watcher(
         id=watcher.id,
         name=watcher.name,
         description=watcher.description,
+        preset=cast(GlobalHubWatcherPreset | None, watcher.preset),
         model=watcher.model,
         schedule=role_schedule_response(schedule),
         session_id=watcher.conversation_id,
