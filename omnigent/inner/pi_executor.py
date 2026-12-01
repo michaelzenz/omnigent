@@ -79,6 +79,7 @@ from omnigent.models.pi_model_compatibility import (
     pi_model_is_reasoning,
     pi_model_json_entry,
     pi_model_with_thinking_defaults,
+    pi_model_with_token_limits,
     unsupported_in_pi,
 )
 from omnigent.onboarding.provider_config import CHAT_WIRE_API, RESPONSES_WIRE_API
@@ -966,7 +967,8 @@ def _build_models_json(
         ``"moonshotai/kimi-k2.6"``; registered (bare ``{"id": ...}``, the
         same shape ucode writes) under the provider
         :func:`_pi_provider_for_model` routes it to when absent from the
-        catalog. ``None`` skips registration (Pi picks its default).
+        catalog. A catalog alias under another provider still gives it the
+        alias's token limits. ``None`` skips registration (Pi picks its default).
     :param catalog_models: Live Databricks model-service entries, optionally
         enriched with MLflow limits. Empty leaves only *model* registered.
     :param model_wire_apis: Databricks model ids mapped to catalog-reported
@@ -1129,6 +1131,16 @@ def _build_models_json(
                     and model_catalog.model_family_token(model) == "claude"
                 ):
                     model_entry["reasoning"] = True
+                alias_metadata = next(
+                    (
+                        alias.metadata
+                        for alias in catalog_models
+                        if model.lower() in databricks_model_aliases(alias.id)
+                    ),
+                    None,
+                )
+                if alias_metadata is not None:
+                    model_entry = pi_model_with_token_limits(model_entry, alias_metadata)
             if provider["api"] == "anthropic-messages":
                 model_entry = pi_model_with_thinking_defaults(model_entry)
             entry = dict(model_entry)

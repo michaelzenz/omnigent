@@ -161,14 +161,28 @@ def pi_model_json_entry(model: ModelEntry) -> PiModelEntry:
     :returns: A Pi model entry, e.g.
         ``{"id": ..., "input": ["text", "image"], "contextWindow": 1000000}``.
     """
-    entry: PiModelEntry = {"id": model.id, "input": ["text", "image"]}
-    if model.metadata.context_window is not None:
-        entry["contextWindow"] = model.metadata.context_window
-    if model.metadata.max_output_tokens is not None:
-        entry["maxTokens"] = model.metadata.max_output_tokens
+    entry = pi_model_with_token_limits(
+        {"id": model.id, "input": ["text", "image"]}, model.metadata
+    )
     if pi_model_entry_is_reasoning(model):
         entry["reasoning"] = True
     return entry
+
+
+def pi_model_with_token_limits(entry: PiModelEntry, metadata: ModelMetadata) -> PiModelEntry:
+    """Add the context window and output limit that catalog *metadata* reports.
+
+    :param entry: A Pi model entry, e.g. ``{"id": "databricks-glm-5-3-flash"}``.
+    :param metadata: Catalog metadata for the same model.
+    :returns: A copy of *entry* with ``contextWindow`` and ``maxTokens`` where
+        *metadata* has them; Pi applies its 128000/16384 defaults to the rest.
+    """
+    limited: PiModelEntry = {**entry}
+    if metadata.context_window is not None:
+        limited["contextWindow"] = metadata.context_window
+    if metadata.max_output_tokens is not None:
+        limited["maxTokens"] = metadata.max_output_tokens
+    return limited
 
 
 def pi_generic_model_json_entry(

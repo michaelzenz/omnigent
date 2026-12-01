@@ -5134,6 +5134,42 @@ def test_build_models_json_registers_selected_catalog_alias_once() -> None:
     ]
 
 
+def test_build_models_json_selected_alias_on_other_provider_keeps_catalog_limits() -> None:
+    """A selector routed apart from its catalog alias keeps the alias's token limits.
+
+    The UC id routes to Responses and the serving-endpoint selector to Chat
+    Completions. Without the limits, Pi assumes 128000 tokens and caps replies.
+    """
+    selected_model = "databricks-glm-catalog"
+    catalog_models = (
+        ModelEntry(
+            id="system.ai.glm-catalog",
+            family="other",
+            metadata=ModelMetadata(
+                context_window=1_048_576,
+                max_output_tokens=131_072,
+                wire_apis=frozenset({ModelWireAPI.OPENAI_RESPONSES}),
+            ),
+        ),
+    )
+
+    result = _build_models_json(
+        "https://host.example.com",
+        "tok",
+        model=selected_model,
+        catalog_models=catalog_models,
+    )
+
+    assert result["providers"]["databricks-completions"]["models"] == [
+        {
+            "id": selected_model,
+            "input": ["text", "image"],
+            "contextWindow": 1_048_576,
+            "maxTokens": 131_072,
+        }
+    ]
+
+
 def test_build_models_json_does_not_leak_selected_model_between_builds() -> None:
     """A selected model from one build never appears in a later build."""
     _build_models_json("https://host.example.com", "tok", model="moonshotai/kimi-k2.6")
