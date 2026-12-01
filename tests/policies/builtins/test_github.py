@@ -579,6 +579,26 @@ def test_unsupported_shell_syntax_asks_even_for_benign_commands(command: str) ->
     assert _action(github_policy()(_sh(command))) == "ASK"
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh api graphql -f query=\"$(cat <<'Q'\n{ viewer { login } }\nQ\n)\"",
+        "echo $(echo ready)",
+        "git push origin main",
+    ],
+)
+def test_deny_unchecked_refuses_what_it_cannot_check_instead_of_asking(command: str) -> None:
+    policy = github_policy(deny_unchecked=True, write_repos=[_REPO])
+    assert _action(policy(_sh(command))) == "DENY"
+
+
+def test_deny_unchecked_says_how_to_write_the_command_and_lets_plain_reads_run() -> None:
+    policy = github_policy(deny_unchecked=True)
+    refused = policy(_sh("cat <<Q\n{ viewer { login } }\nQ\n"))
+    assert refused is not None and "without here-documents" in refused["reason"]
+    assert policy(_sh("gh api graphql -f query='{ viewer { login } }'")) is None
+
+
 @pytest.mark.parametrize("read_all,expected", [(False, "DENY"), (True, "ASK")])
 @pytest.mark.parametrize("command", ["parser-input", "sh -c 'parser-input'"])
 def test_completed_segments_keep_stricter_decisions(

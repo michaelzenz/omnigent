@@ -30,7 +30,9 @@ policy is stateless and only ever inspects ``tool_call`` events):
   branch-restricted write, its target branch) cannot be determined from the
   command text — e.g. ``git push origin main``, where ``origin`` is a local
   remote alias the policy cannot resolve to a repo — the decision is **ASK**
-  (human approval) rather than a guess. MCP tool calls carry structured
+  (human approval) rather than a guess. With ``deny_unchecked``, such a
+  command and one the policy cannot parse are DENYed instead, for agents
+  that run without a person to approve. MCP tool calls carry structured
   ``owner``/``repo`` args, so an MCP write with no determinable repo is instead
   DENYed as anomalous.
 
@@ -1475,6 +1477,7 @@ def github_policy(
     mcp_tool_prefixes: list[str] | None = None,
     shell_tools: list[str] | None = None,
     deny_reason: str = "GitHub operation blocked by policy.",
+    deny_unchecked: bool = False,
 ) -> Callable[[PolicyEvent], PolicyResponse | None]:
     """
     Build a GitHub access policy callable covering MCP and git/gh shell surfaces.
@@ -1514,6 +1517,10 @@ def github_policy(
         a custom terminal); list every such tool, since git/gh run through any
         tool not listed here are not inspected by this policy.
     :param deny_reason: Reason prefix attached to DENY decisions.
+    :param deny_unchecked: When ``True``, a shell command that the policy cannot
+        check is denied instead of asked, with a reason that tells the agent how
+        to write it. Use it for an agent that runs without a person to approve,
+        e.g. a scheduled watcher.
     :returns: A one-argument policy callable returning a :class:`PolicyResponse`
         or ``None`` (abstain → ALLOW).
     """
@@ -1668,6 +1675,16 @@ def github_policy(
             decision = _worse(decision, _gate_shell_op(op))
         return decision
 
+    def _unchecked(question: str, refusal: str) -> PolicyResponse:
+        """
+        Decide a shell op that the policy cannot check.
+
+        :param question: The approval request for a person.
+        :param refusal: The reason for the agent when ``deny_unchecked`` is set.
+        :returns: An ASK decision, or a DENY decision with ``deny_unchecked``.
+        """
+        return _deny(f"{deny_reason} {refusal}") if deny_unchecked else _ask(question)
+
     def _gate_shell_op(op: _ShellOp) -> PolicyResponse | None:
         """
         Apply the allowlists to a single parsed shell op.
@@ -1676,16 +1693,23 @@ def github_policy(
         :returns: ``None`` to allow, or a DENY / ASK decision.
         """
         if op.kind == "unparseable":
-            return _ask(
+            return _unchecked(
                 f"Could not parse a git/gh command ({op.detail!r}) to check it against "
-                f"the GitHub policy. Approve to run it?"
+                f"the GitHub policy. Approve to run it?",
+                f"Could not check a command against the GitHub policy ({op.detail}), so "
+                "it did not run. Run each git or gh command as one plain command, without "
+                "here-documents, $(...), backticks or line continuations, e.g. "
+                "gh api graphql -f query='...'.",
             )
         if op.kind == "read":
             return _gate_read_repo(
                 {op.repo} if op.repo else set(),
-                undeterminable=_ask(
+                undeterminable=_unchecked(
                     f"Reads are restricted to the configured repos, but the target repo "
-                    f"of `{op.detail}` could not be determined. Approve?"
+                    f"of `{op.detail}` could not be determined. Approve?",
+                    f"Reads are restricted to the configured repos, and the target repo of "
+                    f"`{op.detail}` could not be determined, so it did not run. Name the "
+                    "repo, e.g. with -R owner/repo.",
                 ),
             )
         if op.kind == "write" and op.force_push and deny_force_push:
@@ -1708,13 +1732,17 @@ def github_policy(
                 {op.repo} if op.repo else set(),
                 set(op.branches),
                 branch_targeted=op.branch_targeted,
-                no_repo=_ask(
+                no_repo=_unchecked(
                     f"The target repo of `{op.detail}` could not be determined "
-                    f"(e.g. a local remote alias). Approve this write?"
+                    f"(e.g. a local remote alias). Approve this write?",
+                    f"The target repo of `{op.detail}` could not be determined "
+                    "(e.g. a local remote alias), so the write did not run.",
                 ),
-                no_branch=_ask(
+                no_branch=_unchecked(
                     f"`{op.detail}` writes to an allowed repo but its target branch could "
-                    f"not be determined, and writes are branch-restricted. Approve?"
+                    f"not be determined, and writes are branch-restricted. Approve?",
+                    f"`{op.detail}` writes to an allowed repo, but its target branch could "
+                    "not be determined and writes are branch-restricted, so it did not run.",
                 ),
             )
         return None

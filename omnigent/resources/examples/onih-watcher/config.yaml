@@ -51,6 +51,7 @@ guardrails:
         path: omnigent.policies.builtins.github.github_policy
         arguments:
           read_all: true
+          deny_unchecked: true
 
 # system_prompt_mode: replace requires non-empty instructions.
 instructions: |
