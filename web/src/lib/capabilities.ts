@@ -119,6 +119,12 @@ export interface ServerInfo {
    */
   databricks_features: boolean;
   /**
+   * The command that users run in place of `omni` when the deployment sets
+   * one, e.g. `"team-omni"`. The CLI commands that the UI shows use it.
+   * Absent or null on other servers.
+   */
+  wrapper_command?: string | null;
+  /**
    * True when the server can provision cloud-sandbox hosts for
    * ``host_type: "managed"`` session creates (a ``sandbox:`` config with a
    * launch-capable provider is wired). Gates the sandbox option in

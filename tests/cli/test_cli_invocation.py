@@ -9,7 +9,12 @@ from __future__ import annotations
 
 import pytest
 
-from omnigent.cli_invocation import DEFAULT_CLI_NAME, WRAPPER_COMMAND_ENV, cli_invocation
+from omnigent.cli_invocation import (
+    DEFAULT_CLI_NAME,
+    WRAPPER_COMMAND_ENV,
+    cli_invocation,
+    configured_wrapper_command,
+)
 
 
 def test_defaults_to_omnigent_when_wrapper_unset() -> None:
@@ -31,6 +36,12 @@ def test_wrapper_command_overrides_both_names() -> None:
 def test_blank_wrapper_command_is_ignored() -> None:
     assert cli_invocation(env={WRAPPER_COMMAND_ENV: "   "}) == "omnigent"
     assert cli_invocation(env={WRAPPER_COMMAND_ENV: ""}) == "omnigent"
+
+
+def test_configured_wrapper_command_is_none_without_a_wrapper() -> None:
+    assert configured_wrapper_command(env={}) is None
+    assert configured_wrapper_command(env={WRAPPER_COMMAND_ENV: "  "}) is None
+    assert configured_wrapper_command(env={WRAPPER_COMMAND_ENV: " team-omni "}) == "team-omni"
 
 
 def test_wrapper_command_is_stripped() -> None:

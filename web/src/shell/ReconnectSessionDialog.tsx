@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { DisabledActionTooltip } from "@/components/DisabledActionTooltip";
 import { useSessionActionRestrictions } from "@/hooks/useSessionActionRestrictions";
+import { useServerInfo } from "@/lib/CapabilitiesContext";
 import { SESSION_ACTIONS_LOADING } from "@/lib/sessionCapabilities";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { quoteShellArgument } from "@/lib/shell";
@@ -67,7 +68,9 @@ export type ReconnectState = "host_offline" | "local_stranded";
  * generic `omnigent run` form cannot resume it.
  *
  * The Databricks profile stays a placeholder in every form — it's
- * per-deployment and not knowable from the browser.
+ * per-deployment and not knowable from the browser. `cliCommand` is the
+ * deployment's wrapper command from `/v1/info`; every form starts with it
+ * in place of `omnigent` when it is set.
  */
 export function buildReconnectCommand({
   conversationId,
@@ -75,18 +78,21 @@ export function buildReconnectCommand({
   wrapper,
   harness,
   state,
+  cliCommand,
 }: {
   conversationId: string;
   serverUrl: string;
   wrapper?: string | null;
   harness?: string | null;
   state: ReconnectState;
+  cliCommand?: string | null;
 }): string {
+  const cli = cliCommand || "omnigent";
   // Backslash-continued so the command stays readable inside a narrow
   // dialog AND remains valid when pasted into a shell.
   const quotedServerUrl = quoteShellArgument(serverUrl);
   if (state === "host_offline") {
-    return ["omnigent host \\", `  --server ${quotedServerUrl}`].join("\n");
+    return [`${cli} host \\`, `  --server ${quotedServerUrl}`].join("\n");
   }
   // Every native TUI wrapper resumes through its own verb (`omnigent devin
   // --resume …`), and the verb is the registry key — the generic
@@ -96,13 +102,13 @@ export function buildReconnectCommand({
   const nativeAgent = nativeCodingAgentForWrapper(wrapper) ?? nativeCodingAgentForHarness(harness);
   if (nativeAgent !== undefined) {
     return [
-      `omnigent ${nativeAgent.key} \\`,
+      `${cli} ${nativeAgent.key} \\`,
       `  --resume ${conversationId} \\`,
       `  --server ${quotedServerUrl}`,
     ].join("\n");
   }
   return [
-    "omnigent run path/to/agent.yaml \\",
+    `${cli} run path/to/agent.yaml \\`,
     `  --resume ${conversationId} \\`,
     `  --server ${quotedServerUrl}`,
   ].join("\n");
@@ -209,7 +215,15 @@ export function ReconnectSessionDialog({
   const showCommand = isOwner || !isHostReconnect;
   const defaultTab = showCommand ? "reconnect" : "clone";
   const resolvedTab = forkRestriction ? "reconnect" : (selectedTab ?? defaultTab);
-  const command = buildReconnectCommand({ conversationId, serverUrl, wrapper, harness, state });
+  const info = useServerInfo();
+  const command = buildReconnectCommand({
+    conversationId,
+    serverUrl,
+    wrapper,
+    harness,
+    state,
+    cliCommand: info === "loading" ? null : info.wrapper_command,
+  });
   // Titles mirror the unreachable banner's wording ("Host is offline —
   // click to reconnect" / "Agent disconnected — click to reconnect").
   const title = isHostReconnect ? "Host is offline" : "Agent disconnected";

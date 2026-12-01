@@ -470,6 +470,20 @@ async def test_info_includes_server_version(
     assert body["comment_anchor_metadata"] is True
 
 
+@pytest.mark.asyncio
+async def test_info_names_the_deployment_wrapper_command(
+    client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``GET /v1/info`` names the wrapper command so the UI's CLI commands use it."""
+    from omnigent.cli_invocation import WRAPPER_COMMAND_ENV
+
+    monkeypatch.delenv(WRAPPER_COMMAND_ENV, raising=False)
+    assert (await client.get("/v1/info")).json()["wrapper_command"] is None
+    monkeypatch.setenv(WRAPPER_COMMAND_ENV, " team-omni ")
+    assert (await client.get("/v1/info")).json()["wrapper_command"] == "team-omni"
+
+
 def _branding_png(color: tuple[int, int, int, int]) -> bytes:
     output = BytesIO()
     Image.new("RGBA", (2, 2), color).save(output, format="PNG")

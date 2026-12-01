@@ -123,6 +123,24 @@ describe("buildReconnectCommand", () => {
     expect(cmd).not.toContain("--profile");
   });
 
+  it("starts every form with the deployment's wrapper command", () => {
+    const host = buildReconnectCommand({
+      conversationId: "conv_wrapped",
+      serverUrl: "https://example.com",
+      state: "host_offline",
+      cliCommand: "team-omni",
+    });
+    expect(host.startsWith("team-omni host \\")).toBe(true);
+    const local = buildReconnectCommand({
+      conversationId: "conv_wrapped",
+      serverUrl: "https://example.com",
+      state: "local_stranded",
+      cliCommand: "team-omni",
+    });
+    expect(local.startsWith("team-omni run path/to/agent.yaml \\")).toBe(true);
+    expect(local).not.toContain("omnigent");
+  });
+
   it("quotes server URLs containing shell metacharacters", () => {
     const cmd = buildReconnectCommand({
       conversationId: "conv_query",

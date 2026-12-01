@@ -613,6 +613,7 @@ export function ConnectHostInstructions({
   // "loading" counts as no managed hints until the probe resolves, so the
   // Lakebox option never flashes in.
   const databricksFeatures = info !== "loading" && info.databricks_features;
+  const hostCli = (info !== "loading" && info.wrapper_command) || "omni";
   const quotedServerUrl = quoteShellArgument(serverUrl);
   const sshConnectAvailable = useSshConnectAvailable();
   return (
@@ -630,7 +631,7 @@ export function ConnectHostInstructions({
           </TabsList>
           <TabsContent value="local">
             <CliCommandBlock
-              command={`omni host --server ${quotedServerUrl}`}
+              command={`${hostCli} host --server ${quotedServerUrl}`}
               testIdPrefix="connect-host"
             />
           </TabsContent>
@@ -647,7 +648,7 @@ export function ConnectHostInstructions({
         </Tabs>
       ) : (
         <CliCommandBlock
-          command={`omni host --server ${quotedServerUrl}`}
+          command={`${hostCli} host --server ${quotedServerUrl}`}
           testIdPrefix="connect-host"
         />
       )}

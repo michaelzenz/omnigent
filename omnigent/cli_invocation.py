@@ -19,6 +19,17 @@ DEFAULT_CLI_NAME = "omnigent"
 WRAPPER_COMMAND_ENV = "OMNIGENT_WRAPPER_COMMAND"
 
 
+def configured_wrapper_command(env: Mapping[str, str] | None = None) -> str | None:
+    """Return the wrapper command that the deployment sets, e.g. ``"team-omni"``.
+
+    :param env: The environment to read; ``None`` reads the process environment.
+    :returns: The stripped ``OMNIGENT_WRAPPER_COMMAND``, or ``None`` when it is blank.
+    """
+    if env is None:
+        env = os.environ
+    return (env.get(WRAPPER_COMMAND_ENV) or "").strip() or None
+
+
 def cli_invocation(*, name: str = DEFAULT_CLI_NAME, env: Mapping[str, str] | None = None) -> str:
     """Return the token that invokes the CLI: the configured wrapper, else ``name``.
 
@@ -27,6 +38,4 @@ def cli_invocation(*, name: str = DEFAULT_CLI_NAME, env: Mapping[str, str] | Non
     hint reads ``omnigent stop`` normally and ``isaac omni stop`` when
     ``OMNIGENT_WRAPPER_COMMAND=isaac omni``.
     """
-    if env is None:
-        env = os.environ
-    return (env.get(WRAPPER_COMMAND_ENV) or "").strip() or name
+    return configured_wrapper_command(env) or name

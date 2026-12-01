@@ -330,6 +330,9 @@ class ServerInfoResponse(BaseModel):
     login_url: str | None
     needs_setup: bool
     databricks_features: bool
+    # The command that users run in place of ``omni`` when the deployment sets
+    # ``OMNIGENT_WRAPPER_COMMAND``; the UI shows its CLI commands with it.
+    wrapper_command: str | None = None
     managed_sandboxes_enabled: bool
     durable_initial_input: bool = False
     sandbox_provider: str | None
@@ -4084,6 +4087,7 @@ def create_app(
         sandbox option with, and the installed
         ``server_version`` (already public via ``/api/version``).
         """
+        from omnigent.cli_invocation import configured_wrapper_command
         from omnigent.server.auth import local_single_user_enabled
 
         # Same helper as the manifest's auth.mode, so the two never disagree.
@@ -4218,6 +4222,7 @@ def create_app(
                 "login_url": login_url,
                 "needs_setup": needs_setup,
                 "databricks_features": databricks_features,
+                "wrapper_command": configured_wrapper_command(),
                 "managed_sandboxes_enabled": managed_sandboxes_enabled,
                 "durable_initial_input": startup_inputs is not None,
                 "sandbox_provider": sandbox_provider,

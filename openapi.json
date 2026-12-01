@@ -12617,6 +12617,17 @@
             "default": false,
             "title": "Workflows",
             "type": "boolean"
+          },
+          "wrapper_command": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wrapper Command"
           }
         },
         "required": [

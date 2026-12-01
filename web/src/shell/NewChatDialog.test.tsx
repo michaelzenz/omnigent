@@ -6786,6 +6786,16 @@ describe("NewChatLandingScreen", () => {
     );
   });
 
+  it("starts the host connect command with the deployment's wrapper command", () => {
+    renderLanding({ wrapper_command: "team-omni" });
+    fireEvent.pointerDown(screen.getByTestId("new-chat-landing-host-chip"), { button: 0 });
+    fireEvent.click(screen.getByTestId("new-chat-landing-connect-host"));
+
+    expect(screen.getByTestId("connect-host-command")).toHaveTextContent(
+      "team-omni host --server ",
+    );
+  });
+
   const sshDesktop = { kind: "electron", connectSshHost: vi.fn() };
   it.each([
     ["the browser", undefined, null, false],
