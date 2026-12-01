@@ -84,6 +84,7 @@ async def test_a_session_between_turns_gets_the_message_from_its_owner(
         [{"type": "input_text", "text": "2 new events"}],
     )
     assert options["created_by"] == OWNER
+    assert event.steer is False
 
 
 @pytest.mark.parametrize("status", ["running", "waiting"])

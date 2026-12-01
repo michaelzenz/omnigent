@@ -88,6 +88,9 @@ async def send_to_session(
     """
     Send ``text`` as a user message into a session that is not mid-turn.
 
+    A turn can start between the check and the send. The message then waits
+    for the next turn instead of joining the running one.
+
     :param session_id: The session to message.
     :param text: The message.
     :param created_by: The message's author, the session's owner.
@@ -126,6 +129,7 @@ async def send_to_session(
             SessionEventInput(
                 type="message",
                 data={"role": "user", "content": [{"type": "input_text", "text": text}]},
+                steer=False,
             ),
             deps.conversation_store,
             runner_client,

@@ -1504,6 +1504,8 @@ class SessionEventInput(BaseModel):
         originated events that are triggered by a prior human turn.
     :param workflow_run_id: Optional plan-entry ID limiting a user message to
         that workflow run. A superseded run is rejected with HTTP 409.
+    :param steer: For a message that arrives while a turn runs, whether the
+        running turn takes it in. ``False`` keeps it for the next turn.
     """
 
     type: str
@@ -1515,6 +1517,7 @@ class SessionEventInput(BaseModel):
     tools: list[dict[str, Any]] | None = None
     created_by: str | None = None
     workflow_run_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    steer: bool = True
 
     @field_validator("data")
     @classmethod

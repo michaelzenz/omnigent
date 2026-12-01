@@ -14159,6 +14159,12 @@
             "description": "Optional per-event LLM model override used when this event starts a fresh agent turn. Distinct from the session's bound agent; it substitutes for the agent spec's `llm.model` for that turn.",
             "title": "Model Override"
           },
+          "steer": {
+            "default": true,
+            "description": "For a message that arrives while a turn runs, whether the running turn takes it in. `False` keeps it for the next turn.",
+            "title": "Steer",
+            "type": "boolean"
+          },
           "tools": {
             "anyOf": [
               {
@@ -18145,6 +18151,11 @@
             ],
             "default": null,
             "title": "Model Override"
+          },
+          "steer": {
+            "default": true,
+            "title": "Steer",
+            "type": "boolean"
           },
           "tools": {
             "anyOf": [

@@ -8165,6 +8165,8 @@ async def _forward_event_to_runner(
     }
     if agent_revision is not None:
         runner_body["agent_revision"] = agent_revision
+    if not body.steer:
+        runner_body["steer"] = False
     globalhub_role = session_role(conv.labels) if body.type == "message" else None
     if globalhub_role is not None:
         # A role session's manual and a manager's roster ride every turn and never enter history.

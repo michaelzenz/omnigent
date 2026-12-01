@@ -8093,6 +8093,7 @@ def create_runner_app(
                         not _native
                         and not _awaiting_approval
                         and conversation_id in _live_response_id
+                        and message_body.get("steer") is not False
                     )
                     if _can_forward:
                         message_body["injection_id"] = f"inj_{uuid.uuid4().hex[:16]}"

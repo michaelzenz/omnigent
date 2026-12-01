@@ -13348,6 +13348,32 @@ async def test_factor3_new_message_lands_in_real_buffer(
     assert buffered[-1]["conversation_id"] == conv
 
 
+@pytest.mark.parametrize(("steer", "joins_turn"), [(None, True), (False, False)])
+async def test_a_message_for_a_live_turn_joins_it_unless_it_waits_for_the_next_turn(
+    steer: bool | None, joins_turn: bool
+) -> None:
+    """A message joins the live turn by default; ``steer: false`` keeps it for the next one."""
+    conv = f"conv_steer_{joins_turn}"
+    app = create_runner_app(
+        process_manager=_ChainProcessManager(),  # type: ignore[arg-type]
+        server_client=NullServerClient(),  # type: ignore[arg-type]
+    )
+    app.state.active_turns[conv] = None
+    app.state.live_response_id[conv] = "resp_live"
+    body: dict[str, Any] = {"type": "message", "role": "user", "content": "3 new events"}
+    if steer is not None:
+        body["steer"] = steer
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://runner") as client:
+        resp = await client.post(f"/v1/sessions/{conv}/events", json=body)
+
+    assert resp.status_code == 202, resp.text
+    buffered = app.state.session_message_buffers[conv]
+    assert [message["content"] for message in buffered] == ["3 new events"]
+    assert ("injection_id" in buffered[-1]) is joins_turn
+
+
 _CONTRACT_PARENT_WITH_CHILD = {
     "name": "root",
     "instructions": "Root instructions.",
