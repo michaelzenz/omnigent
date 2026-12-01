@@ -70,7 +70,8 @@ export type ReconnectState = "host_offline" | "local_stranded";
  * The Databricks profile stays a placeholder in every form — it's
  * per-deployment and not knowable from the browser. `cliCommand` is the
  * deployment's wrapper command from `/v1/info`; every form starts with it
- * in place of `omnigent` when it is set.
+ * in place of `omnigent` when it is set, and the host form then adds
+ * `--background`, so the host keeps running after the shell closes.
  */
 export function buildReconnectCommand({
   conversationId,
@@ -92,7 +93,11 @@ export function buildReconnectCommand({
   // dialog AND remains valid when pasted into a shell.
   const quotedServerUrl = quoteShellArgument(serverUrl);
   if (state === "host_offline") {
-    return [`${cli} host \\`, `  --server ${quotedServerUrl}`].join("\n");
+    return (
+      cliCommand
+        ? [`${cli} host \\`, `  --server ${quotedServerUrl} \\`, "  --background"]
+        : [`${cli} host \\`, `  --server ${quotedServerUrl}`]
+    ).join("\n");
   }
   // Every native TUI wrapper resumes through its own verb (`omnigent devin
   // --resume …`), and the verb is the registry key — the generic

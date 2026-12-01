@@ -130,7 +130,7 @@ describe("buildReconnectCommand", () => {
       state: "host_offline",
       cliCommand: "team-omni",
     });
-    expect(host.startsWith("team-omni host \\")).toBe(true);
+    expect(host).toBe("team-omni host \\\n  --server 'https://example.com' \\\n  --background");
     const local = buildReconnectCommand({
       conversationId: "conv_wrapped",
       serverUrl: "https://example.com",

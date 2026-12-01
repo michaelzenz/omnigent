@@ -613,8 +613,11 @@ export function ConnectHostInstructions({
   // "loading" counts as no managed hints until the probe resolves, so the
   // Lakebox option never flashes in.
   const databricksFeatures = info !== "loading" && info.databricks_features;
-  const hostCli = (info !== "loading" && info.wrapper_command) || "omni";
+  const wrapperCommand = info !== "loading" ? info.wrapper_command : null;
   const quotedServerUrl = quoteShellArgument(serverUrl);
+  const hostCommand = wrapperCommand
+    ? `${wrapperCommand} host --server ${quotedServerUrl} --background`
+    : `omni host --server ${quotedServerUrl}`;
   const sshConnectAvailable = useSshConnectAvailable();
   return (
     <div className="flex flex-col gap-4 rounded-lg border border-dashed border-border p-4">
@@ -630,10 +633,7 @@ export function ConnectHostInstructions({
             </TabsTrigger>
           </TabsList>
           <TabsContent value="local">
-            <CliCommandBlock
-              command={`${hostCli} host --server ${quotedServerUrl}`}
-              testIdPrefix="connect-host"
-            />
+            <CliCommandBlock command={hostCommand} testIdPrefix="connect-host" />
           </TabsContent>
           <TabsContent value="lakebox" className="flex flex-col gap-1.5">
             <CliCommandBlock
@@ -647,10 +647,7 @@ export function ConnectHostInstructions({
           </TabsContent>
         </Tabs>
       ) : (
-        <CliCommandBlock
-          command={`${hostCli} host --server ${quotedServerUrl}`}
-          testIdPrefix="connect-host"
-        />
+        <CliCommandBlock command={hostCommand} testIdPrefix="connect-host" />
       )}
       {sshConnectAvailable && <SshConnectForm onConnected={onSshConnected} />}
     </div>

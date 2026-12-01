@@ -120,8 +120,9 @@ export interface ServerInfo {
   databricks_features: boolean;
   /**
    * The command that users run in place of `omni` when the deployment sets
-   * one, e.g. `"team-omni"`. The CLI commands that the UI shows use it.
-   * Absent or null on other servers.
+   * one, e.g. `"team-omni"`. The CLI commands that the UI shows use it, and
+   * their host commands run the host in the background. Absent or null on
+   * other servers.
    */
   wrapper_command?: string | null;
   /**
