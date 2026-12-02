@@ -261,6 +261,28 @@ async def test_hide_resolved_keeps_the_active_and_idle_cards_also_in_a_search(
     assert whole["priority_update_counts"] == [1, 1, 0, 0]
 
 
+async def test_updates_first_puts_the_cards_with_news_on_top_a_page_at_a_time(
+    auth_client: httpx.AsyncClient, db_uri: str
+) -> None:
+    oldest = _task(db_uri, "Oldest")
+    old_news = _task(db_uri, "Old with news")
+    middle = _task(db_uri, "Middle")
+    new_news = _task(db_uri, "New with news")
+    newest = _task(db_uri, "Newest")
+    for flagged in (old_news, new_news):
+        SqlAlchemyTaskStore(db_uri).update(flagged, owner_user_id=ALICE_ID, has_update=True)
+
+    whole = await _board(auth_client, sort="updates_first")
+    first = await _board(auth_client, sort="updates_first", limit=3)
+    rest = await _board(auth_client, sort="updates_first", limit=3, after=first["next_cursor"])
+    back = await _board(auth_client, sort="updates_first", limit=3, before=rest["prev_cursor"])
+
+    assert [card["id"] for card in whole["data"]] == [new_news, old_news, newest, middle, oldest]
+    assert [card["id"] for card in first["data"]] == [new_news, old_news, newest]
+    assert ([card["id"] for card in rest["data"]], rest["next_cursor"]) == ([middle, oldest], None)
+    assert [card["id"] for card in back["data"]] == [new_news, old_news, newest]
+
+
 class _DirectionEmbedder:
     """Embeds each known text as its given direction; any other text fails the test."""
 

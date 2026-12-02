@@ -4,6 +4,7 @@ import { Spinner } from "@/components/ui/spinner";
 import {
   type AgentTaskBoard,
   type AgentTaskCard,
+  type BoardSort,
   boardSearchWords,
   useAgentManagers,
   useGlobalHubBoard,
@@ -36,27 +37,31 @@ function boardCards(pages: AgentTaskBoard[]): AgentTaskCard[] {
  * view. While some live tasks have no manager, a line above the cards says so.
  * A search shows only the matching cards, best match first, with their matches
  * marked. A priority filter shows only the cards of that priority, and the
- * "Hide resolved" switch only the active and idle cards. A worker whose session
- * finished a turn that the user has not seen has a dot. When the order of the
- * cards changes, the card that the user looks at stays in place.
+ * "Hide resolved" switch only the active and idle cards. The Updates first sort
+ * puts the cards with news on top. A worker whose session finished a turn that
+ * the user has not seen has a dot. When the order of the cards changes, the
+ * card that the user looks at stays in place.
  *
  * @param scrollRoot - The element the board scrolls in.
  * @param query - The search, or an empty string to show the whole board.
  * @param priority - The one priority to show, from 0 to 3, or ``null`` for all.
  * @param hideResolved - Whether to hide the agent-resolved tasks, also in a search.
+ * @param sort - How to order the cards outside a search.
  */
 export function TaskBoard({
   scrollRoot,
   query = "",
   priority = null,
   hideResolved = false,
+  sort = "default",
 }: {
   scrollRoot: RefObject<HTMLElement | null>;
   query?: string;
   priority?: number | null;
   hideResolved?: boolean;
+  sort?: BoardSort;
 }) {
-  const board = useGlobalHubBoard(query, priority, hideResolved);
+  const board = useGlobalHubBoard(query, priority, hideResolved, sort);
   const managers = useAgentManagers();
   const cardsRef = useRef<HTMLDivElement>(null);
   const markAnchor = usePageReadAnchor(
@@ -79,7 +84,7 @@ export function TaskBoard({
   const listRef = useRef<HTMLDivElement>(null);
   useBoardSearchHighlight(listRef, words, (cards?.length ?? 0) > 0);
   useBoardReadState(cards);
-  const scope = `${query}:${priority ?? "all"}:${hideResolved ? "unresolved" : "live"}`;
+  const scope = `${query}:${priority ?? "all"}:${hideResolved ? "unresolved" : "live"}:${sort}`;
   const order = useMemo(() => (cards ?? []).map((card) => card.id), [cards]);
   const anchorScope = board.isPlaceholderData ? `${scope}:placeholder` : scope;
   const markMoveDown = useCardAnchor(scrollRoot, order, anchorScope);
@@ -150,8 +155,15 @@ export function TaskBoard({
               managerSessionId={
                 manager === undefined || manager.session_missing ? null : manager.conversation_id
               }
-              // A search or a filter shows part of the board, so none is known to be last.
-              isLast={!searching && !filtered && !hasMore && index === cards.length - 1}
+              // A search, a filter or a sort shows the board in part or out of
+              // board order, so none is known to be last.
+              isLast={
+                !searching &&
+                !filtered &&
+                sort === "default" &&
+                !hasMore &&
+                index === cards.length - 1
+              }
               onMoveDown={markMoveDown}
             />
           );

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { BoardConfigButton } from "@/globalhub/BoardConfigDialog";
+import { BoardSortMenu } from "@/globalhub/BoardSortMenu";
 import { FyiStream } from "@/globalhub/FyiStream";
 import { GlobalHubChatProvider } from "@/globalhub/GlobalHubChat";
 import { GlobalHubChatPanel } from "@/globalhub/GlobalHubChatPanel";
@@ -12,6 +13,7 @@ import { HideResolvedToggle } from "@/globalhub/HideResolvedToggle";
 import { PriorityFilter } from "@/globalhub/PriorityFilter";
 import { SystemNoticeCard } from "@/globalhub/SystemNoticeCard";
 import { TaskBoard } from "@/globalhub/TaskBoard";
+import { useBoardSort } from "@/globalhub/useBoardSort";
 import { useHideResolvedFilter } from "@/globalhub/useHideResolvedFilter";
 import { usePriorityFilter } from "@/globalhub/usePriorityFilter";
 import { WatcherProblemsCard } from "@/globalhub/WatcherProblemsCard";
@@ -24,8 +26,8 @@ const SEARCH_DELAY_MS = 300;
 
 /**
  * The Global Hub board, with its priority filter, "Hide resolved" switch,
- * search and settings in the header. A manager's or worker's chat opens in a
- * panel over the right side of the board.
+ * search, sort and settings in the header. A manager's or worker's chat opens
+ * in a panel over the right side of the board.
  */
 export function GlobalHubPage() {
   const settings = useGlobalHubSettings();
@@ -34,7 +36,9 @@ export function GlobalHubPage() {
   const query = useDebouncedValue(search.trim(), SEARCH_DELAY_MS);
   const [priority, setPriority] = usePriorityFilter(query !== "");
   const [hideResolved, setHideResolved] = useHideResolvedFilter();
-  const priorityCounts = useBoardPriorityCounts(query, priority, hideResolved);
+  const [sort, setSort] = useBoardSort();
+  const boardSort = query ? "default" : sort;
+  const priorityCounts = useBoardPriorityCounts(query, priority, hideResolved, boardSort);
   const boardRef = useRef<HTMLDivElement>(null);
   const openSettings = () => setSettingsOpen(true);
 
@@ -78,6 +82,7 @@ export function GlobalHubPage() {
                 </button>
               )}
             </div>
+            <BoardSortMenu value={sort} searching={query !== ""} onChange={setSort} />
             <BoardConfigButton />
             <Button
               variant="ghost"
@@ -128,6 +133,7 @@ export function GlobalHubPage() {
                   query={query}
                   priority={priority}
                   hideResolved={hideResolved}
+                  sort={boardSort}
                 />
               </>
             )}

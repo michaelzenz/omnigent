@@ -163,16 +163,21 @@ export function boardSearchWords(query: string): string[] {
   return [...new Set(query.toLowerCase().split(/\s+/).filter(Boolean))];
 }
 
+/** How the board orders its cards outside a search; a search keeps the best match first. */
+export type BoardSort = "default" | "updates_first";
+
 async function fetchBoard(
   page: BoardPageParam,
   query: string,
   priority: number | null,
   hideResolved: boolean,
+  sort: BoardSort,
 ): Promise<AgentTaskBoard> {
   const params = new URLSearchParams({ limit: String(BOARD_PAGE_SIZE) });
   if (query) params.set("q", query);
   if (priority !== null) params.set("priority", String(priority));
   if (hideResolved) params.set("hide_resolved", "true");
+  if (sort !== "default") params.set("sort", sort);
   if (page && "after" in page) params.set("after", page.after);
   if (page && "before" in page) params.set("before", page.before);
   return readJson(await authenticatedFetch(`/v1/agent-tasks/board?${params}`));
@@ -203,10 +208,11 @@ export function useGlobalHubBoard(
   query = "",
   priority: number | null = null,
   hideResolved = false,
+  sort: BoardSort = "default",
 ) {
   return useInfiniteQuery({
-    queryKey: [...GLOBALHUB_TASKS_QUERY_KEY, "board", query, priority, hideResolved],
-    queryFn: ({ pageParam }) => fetchBoard(pageParam, query, priority, hideResolved),
+    queryKey: [...GLOBALHUB_TASKS_QUERY_KEY, "board", query, priority, hideResolved, sort],
+    queryFn: ({ pageParam }) => fetchBoard(pageParam, query, priority, hideResolved, sort),
     initialPageParam: null as BoardPageParam,
     getNextPageParam: (page): BoardPageParam | undefined =>
       page.next_cursor ? { after: page.next_cursor } : undefined,
@@ -230,8 +236,9 @@ export function useBoardPriorityCounts(
   query = "",
   priority: number | null = null,
   hideResolved = false,
+  sort: BoardSort = "default",
 ): BoardPriorityCounts | undefined {
-  const page = useGlobalHubBoard(query, priority, hideResolved).data?.pages[0];
+  const page = useGlobalHubBoard(query, priority, hideResolved, sort).data?.pages[0];
   if (page?.priority_counts === undefined) return undefined;
   return { tasks: page.priority_counts, updates: page.priority_update_counts ?? [] };
 }

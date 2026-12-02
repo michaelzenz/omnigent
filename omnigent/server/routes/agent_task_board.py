@@ -12,7 +12,7 @@ import heapq
 import logging
 from collections import defaultdict
 from collections.abc import Sequence
-from typing import cast
+from typing import Literal, TypeVar, cast
 
 from fastapi import APIRouter, Query, Request
 
@@ -59,6 +59,7 @@ MAX_BOARD_QUERY_CHARS = 200
 MAX_BOARD_CURSOR_CHARS = 80
 _PRIORITIES = range(4)
 _UNRESOLVED_STATES = ("active", "idle")
+_Item = TypeVar("_Item")
 
 
 def create_agent_task_board_router(
@@ -106,6 +107,7 @@ def create_agent_task_board_router(
         before: str | None = Query(default=None, max_length=MAX_BOARD_CURSOR_CHARS),
         priority: int | None = Query(default=None, ge=0, le=3),
         hide_resolved: bool = Query(default=False),
+        sort: Literal["default", "updates_first"] = Query(default="default"),
     ) -> AgentTaskBoard:
         """Read a page of ``limit`` live tasks on the caller's board as cards, in board order.
 
@@ -122,6 +124,8 @@ def create_agent_task_board_router(
         priority, and the counts of tasks with news at each priority cover the
         whole board. ``hide_resolved`` keeps only the active and idle tasks,
         also in a search, and the counts of tasks with news then count only them.
+        ``sort="updates_first"`` puts the tasks with news first, each group in
+        board order, with offset cursors; a search keeps its own order.
         """
         user_id = require_user(request, auth_provider)
         if after is not None and before is not None:
@@ -130,7 +134,7 @@ def create_agent_task_board_router(
         words = query_words(q)
         matches: dict[str, BoardMatch] = {}
         if words:
-            after_offset, before_offset = _search_offset(after), _search_offset(before)
+            after_offset, before_offset = _offset_cursor(after), _offset_cursor(before)
             query_vector = (
                 await search_index.query_vector(q, owner_user_id=user_id)
                 if search_index is not None
@@ -152,6 +156,17 @@ def create_agent_task_board_router(
             )
             tasks = [match.task for match in found]
             matches = {match.task.id: match for match in found}
+        elif sort == "updates_first":
+            tasks, next_cursor, prev_cursor = await asyncio.to_thread(
+                _updates_first,
+                board.tasks,
+                user_id,
+                limit,
+                _offset_cursor(after),
+                _offset_cursor(before),
+                priority,
+                states,
+            )
         else:
             tasks, next_cursor, prev_cursor = await asyncio.to_thread(
                 _live_tasks,
@@ -286,16 +301,53 @@ def _search(
             shown,
             worker_activity,
         )
+    return _offset_page(found, limit, after, before)
+
+
+def _offset_page(
+    items: Sequence[_Item], limit: int, after: int | None, before: int | None
+) -> tuple[list[_Item], str | None, str | None]:
+    """
+    Return the page of ``items`` next to an offset cursor, and its two cursors.
+
+    A read past either end returns the page at that end.
+
+    :param items: The whole ordered list, e.g. a search's matches.
+    :param limit: The page size.
+    :param after: The offset that the page starts at, from a ``next_cursor``.
+    :param before: The offset that the page ends before, from a ``prev_cursor``.
+    :returns: The page, its ``next_cursor`` and its ``prev_cursor``.
+    """
     if before is None:
         start = after or 0
-        if start >= len(found):
-            start = max(len(found) - limit, 0)
+        if start >= len(items):
+            start = max(len(items) - limit, 0)
         end = start + limit
     else:
-        end = limit if before <= limit else min(before, len(found))
+        end = limit if before <= limit else min(before, len(items))
         start = max(end - limit, 0)
-    next_cursor = str(end) if len(found) > end else None
-    return found[start:end], next_cursor, str(start) if start > 0 else None
+    next_cursor = str(end) if len(items) > end else None
+    return list(items[start:end]), next_cursor, str(start) if start > 0 else None
+
+
+def _updates_first(
+    tasks: TaskStore,
+    owner_user_id: str | None,
+    limit: int,
+    after: int | None,
+    before: int | None,
+    priority: int | None,
+    states: Sequence[str],
+) -> tuple[list[Task], str | None, str | None]:
+    """
+    Return a page of the owner's live tasks, the tasks with news first, and its cursors.
+
+    Each group keeps board order. The pages follow offsets in the whole list,
+    as a search's pages do.
+    """
+    live = tasks.list(owner_user_id=owner_user_id, states=states, priority=priority)
+    ordered = sorted(live, key=lambda task: not task.has_update)
+    return _offset_page(ordered, limit, after, before)
 
 
 def _rank_with_vectors(
@@ -449,12 +501,12 @@ def _board_cursor_position(cursor: str | None) -> tuple[int, str] | None:
     return rank, task_id
 
 
-def _search_offset(cursor: str | None) -> int | None:
-    """Read a search cursor, the index of the match next to the page."""
+def _offset_cursor(cursor: str | None) -> int | None:
+    """Read an offset cursor of a search or a sorted board, the index next to the page."""
     if cursor is None:
         return None
     if not (cursor.isascii() and cursor.isdigit()):
-        raise OmnigentError("invalid search cursor", code=ErrorCode.INVALID_INPUT)
+        raise OmnigentError("invalid board cursor", code=ErrorCode.INVALID_INPUT)
     return int(cursor)
 
 

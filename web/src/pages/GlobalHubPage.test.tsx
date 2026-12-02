@@ -24,16 +24,19 @@ vi.mock("@/globalhub/TaskBoard", () => ({
     query,
     priority,
     hideResolved,
+    sort,
   }: {
     query?: string;
     priority?: number | null;
     hideResolved?: boolean;
+    sort?: string;
   }) => (
     <div
       data-testid="globalhub-task-board"
       data-query={query ?? ""}
       data-priority={priority ?? "all"}
       data-hide-resolved={String(Boolean(hideResolved))}
+      data-sort={sort ?? "default"}
     />
   ),
 }));
@@ -213,5 +216,27 @@ describe("GlobalHubPage", () => {
     expect(turnedOn).toEqual(["true", "true"]);
     expect(remembered).toBe("true");
     expect(board().dataset.hideResolved).toBe("true");
+  });
+
+  it("sorts the board with updates first from the sort menu, remembers it, and keeps search order", async () => {
+    const settings = { host_id: "host_laptop", workspace: "/srv", report_new_sessions: true };
+    const board = () => screen.getByTestId("globalhub-task-board");
+    renderPage(settings);
+    const before = board().dataset.sort;
+
+    fireEvent.pointerDown(screen.getByTestId("globalhub-sort-button"), { button: 0 });
+    fireEvent.click(await screen.findByTestId("globalhub-sort-option-updates_first"));
+    const picked = board().dataset.sort;
+    cleanup();
+    renderPage(settings);
+    const remembered = board().dataset.sort;
+    fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), {
+      target: { value: "retries" },
+    });
+    await waitFor(() => expect(board().dataset.query).toBe("retries"));
+
+    expect([before, picked, remembered]).toEqual(["default", "updates_first", "updates_first"]);
+    expect(board().dataset.sort).toBe("default");
+    expect(screen.getByTestId("globalhub-sort-button")).toBeDisabled();
   });
 });

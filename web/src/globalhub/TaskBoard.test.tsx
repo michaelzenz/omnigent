@@ -6,7 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { GlobalHubChatProvider } from "./GlobalHubChat";
 import { TaskBoard } from "./TaskBoard";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import type { AgentTaskBoard } from "@/hooks/useGlobalHubTasks";
+import type { AgentTaskBoard, BoardSort } from "@/hooks/useGlobalHubTasks";
 import { resetReadStateForTests } from "@/hooks/useUnseenConversations";
 import { authenticatedFetch } from "@/lib/identity";
 import type * as IdentityModule from "@/lib/identity";
@@ -69,6 +69,7 @@ function renderBoard(
   query?: string,
   priority: number | null = null,
   hideResolved = false,
+  sort: BoardSort = "default",
 ): QueryClient {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -81,6 +82,7 @@ function renderBoard(
               query={query}
               priority={priority}
               hideResolved={hideResolved}
+              sort={sort}
             />
           </GlobalHubChatProvider>
         </TooltipProvider>
@@ -369,6 +371,23 @@ describe("TaskBoard", () => {
       expect(sent).toEqual(["true"]);
     },
   );
+
+  it("reads the board with updates first, and lets its last card move down", async () => {
+    serveBoard(() => ({
+      data: [agentTask("t1", { priority: 1 })],
+      has_more: false,
+      unmanaged_count: 0,
+    }));
+
+    renderBoard(undefined, null, false, "updates_first");
+
+    expect(await screen.findByTestId("task-card-move-to-end-t1")).toBeEnabled();
+    const sorts = fetchMock.mock.calls
+      .map(([input]) => String(input))
+      .filter((path) => path.startsWith(BOARD_PATH))
+      .map((path) => new URL(path, "http://board.example.com").searchParams.get("sort"));
+    expect(sorts).toEqual(["updates_first"]);
+  });
 
   it("lets the last card of a filtered board move down, since the board goes on past it", async () => {
     serveBoard(() => ({
