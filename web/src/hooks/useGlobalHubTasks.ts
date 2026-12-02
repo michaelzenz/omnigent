@@ -288,6 +288,23 @@ function taskPath(taskId: string): string {
   return `/v1/agent-tasks/${encodeURIComponent(taskId)}`;
 }
 
+/**
+ * The task's internal note, which board cards leave out. Each component that
+ * uses the hook reads the note from the server when it mounts; the cache
+ * drops the note as soon as no component uses it.
+ *
+ * @param taskId - The task whose note to read.
+ */
+export function useTaskInternalNote(taskId: string) {
+  return useQuery({
+    queryKey: [...GLOBALHUB_TASKS_QUERY_KEY, "internal-note", taskId],
+    queryFn: async () =>
+      (await readJson<{ internal_note: string | null }>(await authenticatedFetch(taskPath(taskId))))
+        .internal_note,
+    gcTime: 0,
+  });
+}
+
 async function sendTaskRequest(path: string, init: RequestInit): Promise<void> {
   const res = await authenticatedFetch(path, init);
   if (!res.ok) throw await apiErrorFromResponse(res);

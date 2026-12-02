@@ -1,8 +1,9 @@
 import { memo, type ReactNode, useState } from "react";
-import { CheckIcon, MessageSquareIcon, XIcon } from "lucide-react";
+import { CheckIcon, MessageSquareIcon, NotebookTextIcon, XIcon } from "lucide-react";
 import { RunningDot } from "@/components/RunningDot";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -10,15 +11,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Spinner } from "@/components/ui/spinner";
 import {
   type AgentTask,
   type AgentTaskCard,
   useDeleteAgentTaskPermanently,
   useMoveTaskToQueueEnd,
   usePatchAgentTask,
+  useTaskInternalNote,
 } from "@/hooks/useGlobalHubTasks";
 import { getSessionState } from "@/hooks/useSessionState";
-import { relativeTime } from "@/lib/relativeTime";
 import { cn } from "@/lib/utils";
 import { BoardMarkdown } from "./BoardMarkdown";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -52,7 +54,7 @@ interface TaskCardProps {
   onMoveDown?: (taskId: string) => () => void;
 }
 
-/** One task on the Global Hub board: its header, overview, details, assets and workers. */
+/** One task on the Global Hub board: its header, overview, details, note, assets and workers. */
 export const TaskCard = memo(function TaskCard({
   task,
   managerTitle,
@@ -196,12 +198,13 @@ export const TaskCard = memo(function TaskCard({
               <p className="text-sm text-muted-foreground">No overview yet.</p>
             )}
           </section>
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg border border-border bg-muted/20 p-3 @2xl:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg border border-border bg-muted/20 p-3 @2xl:grid-cols-3">
             <TaskDetail label="Manager">
               <ManagerName task={task} title={managerTitle} sessionId={managerSessionId} />
             </TaskDetail>
-            <TaskDetail label="Workers">{task.workers.length}</TaskDetail>
-            <TaskDetail label="Created">{relativeTime(task.created_at * 1000)}</TaskDetail>
+            <TaskDetail label="Internal note">
+              <InternalNoteButton taskId={task.id} />
+            </TaskDetail>
             <TaskDetail label="Priority">
               <PrioritySelect
                 taskId={task.id}
@@ -250,6 +253,60 @@ function ManagerName({
       <span className="truncate">{title}</span>
     </ChatButton>
   );
+}
+
+/**
+ * A button that shows the task's internal note in a box that scrolls. The note
+ * is read each time the box opens and leaves memory when it closes; a click
+ * outside the box closes it.
+ */
+function InternalNoteButton({ taskId }: { taskId: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="outline"
+          size="lg"
+          className="w-full justify-start font-medium aria-expanded:bg-accent aria-expanded:text-foreground"
+          aria-label="Show the internal note"
+          data-keeps-update-flag=""
+          data-testid={`task-card-note-${taskId}`}
+        >
+          <NotebookTextIcon aria-hidden />
+          <span className="truncate">Show note</span>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className="max-h-[min(28rem,60vh)] w-[min(36rem,calc(100vw-2rem))] overflow-y-auto break-words"
+        data-keeps-update-flag=""
+        data-testid={`task-card-note-box-${taskId}`}
+      >
+        <InternalNoteText taskId={taskId} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** The internal note in its open box; it mounts with the box, so the note goes when it closes. */
+function InternalNoteText({ taskId }: { taskId: string }) {
+  const note = useTaskInternalNote(taskId);
+  if (note.data !== undefined) {
+    return note.data ? (
+      <BoardMarkdown>{note.data}</BoardMarkdown>
+    ) : (
+      <p className="text-sm text-muted-foreground">No internal note yet.</p>
+    );
+  }
+  if (note.isError) {
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        Could not load the note: {note.error.message}
+      </p>
+    );
+  }
+  return <Spinner className="size-4 text-muted-foreground" aria-label="Loading the note" />;
 }
 
 /** The task's priority as a colored menu, P0 (red) to P3 (green); a pick saves it at once. */

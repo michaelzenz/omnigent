@@ -94,13 +94,33 @@ describe("TaskCard", () => {
     { session: { background_work_running: true }, spinner: true },
     { session: { status: "running" as const, pending_elicitations_count: 1 }, spinner: false },
     { session: {}, spinner: false },
-  ])("counts the workers and spins while one works: $session", ({ session, spinner }) => {
+  ])("spins while a worker works: $session", ({ session, spinner }) => {
     renderCard(agentTask("t1", { workers: [taskWorker("w1", {}, session), taskWorker("w2")] }));
 
     expect(screen.queryByRole("img", { name: "Workers running" }) !== null).toBe(spinner);
-    expect(screen.getByText("Workers", { selector: "dt" }).nextElementSibling).toHaveTextContent(
-      "2",
-    );
+    expect(screen.queryByText("Workers", { selector: "dt" })).toBeNull();
+    expect(screen.queryByText("Created", { selector: "dt" })).toBeNull();
+  });
+
+  it("reads the internal note each time its box opens, and a click outside closes it", async () => {
+    fetchMock.mockImplementation(async () => jsonResponse({ internal_note: "Waits on **Bob**." }));
+    renderCard(agentTask("t1", { has_update: true }));
+    const requestsBeforeClick = fetchMock.mock.calls.length;
+
+    fireEvent.click(screen.getByTestId("task-card-note-t1"));
+    const box = await screen.findByTestId("task-card-note-box-t1");
+    expect(await within(box).findByText("Bob")).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => expect(screen.queryByTestId("task-card-note-box-t1")).toBeNull());
+    fireEvent.click(screen.getByTestId("task-card-note-t1"));
+    expect(await screen.findByText("Bob")).toBeInTheDocument();
+
+    expect(requestsBeforeClick).toBe(0);
+    expect(fetchMock.mock.calls.map(([path, init]) => [String(path), init?.method])).toEqual([
+      ["/v1/agent-tasks/t1", undefined],
+      ["/v1/agent-tasks/t1", undefined],
+    ]);
+    expect(screen.getByText("Has update")).toBeInTheDocument();
   });
 
   it("opens a worker's session from its activity line in the app", async () => {
