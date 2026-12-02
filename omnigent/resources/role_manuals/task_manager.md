@@ -229,6 +229,14 @@ review, no new comment), do not flag it, also when the turn writes a long
 report. Flag such a turn only when it finds one of the changes above. The card
 shows the badge until the user clicks the card; do not clear the flag yourself.
 
+**Flag a review request only for the user's part.** A review request task is
+about a pull request that another person opened and asked the user to review.
+On such a task, flag only three events: a comment that mentions the user, a
+reply to a comment of the user, and a new request for a review from the user.
+Do not flag any other event of the task, for example new commits, a check
+result, a comment between other people, or a worker's turn. Still update the
+Overview for these events.
+
 **Maintain the worker title.** When you assign a `session.turn.finished`
 event (Step 3), its session becomes the task's worker. Every worker lane has
 its own title (separate from the underlying session's title) shown on the task
