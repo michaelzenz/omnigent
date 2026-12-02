@@ -24,30 +24,35 @@ function renderCard(
     isLast = false,
     managerSessionId = "s-m1",
     onMoveDown,
+    clearingUpdateMovesCard,
   }: {
     isLast?: boolean;
     managerSessionId?: string | null;
     onMoveDown?: (taskId: string) => () => void;
+    clearingUpdateMovesCard?: boolean;
   } = {},
-): void {
+): (task: AgentTaskCard) => void {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
-  render(
+  const card = (shown: AgentTaskCard) => (
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <TooltipProvider>
           <GlobalHubChatProvider>
             <TaskCard
-              task={task}
+              task={shown}
               managerTitle="Storage"
               managerSessionId={managerSessionId}
               isLast={isLast}
               onMoveDown={onMoveDown}
+              clearingUpdateMovesCard={clearingUpdateMovesCard}
             />
           </GlobalHubChatProvider>
         </TooltipProvider>
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const { rerender } = render(card(task));
+  return (next) => rerender(card(next));
 }
 
 /** The path, method and parsed body of the only request the card sent. */
@@ -148,8 +153,11 @@ describe("TaskCard", () => {
   it.each([
     { part: "title", target: () => screen.getByTestId("task-card-title-t1") },
     { part: "overview", target: () => screen.getByText("Retries fail on 503.") },
-  ])("shows Has update until a click on its $part clears it", async ({ target }) => {
-    renderCard(agentTask("t1", { has_update: true, description: "Retries fail on 503." }));
+  ])("shows Has update until a click on its $part clears it, in place", async ({ target }) => {
+    const onMoveDown = vi.fn(() => () => {});
+    renderCard(agentTask("t1", { has_update: true, description: "Retries fail on 503." }), {
+      onMoveDown,
+    });
     renderCard(agentTask("t2"));
 
     expect(within(screen.getByTestId("task-card-t1")).getByText("Has update")).toBeInTheDocument();
@@ -158,6 +166,22 @@ describe("TaskCard", () => {
     fireEvent.click(target());
 
     expect(await sentRequest()).toEqual(["/v1/agent-tasks/t1", "PATCH", { has_update: false }]);
+    expect(onMoveDown).not.toHaveBeenCalled();
+  });
+
+  it("ends the move of a cleared update flag once the card shows the flag cleared", async () => {
+    const endMove = vi.fn();
+    const showTask = renderCard(agentTask("t1", { has_update: true }), {
+      onMoveDown: () => endMove,
+      clearingUpdateMovesCard: true,
+    });
+
+    fireEvent.click(screen.getByTestId("task-card-title-t1"));
+    await sentRequest();
+    const endedBeforeNewData = endMove.mock.calls.length;
+    showTask(agentTask("t1"));
+
+    expect([endedBeforeNewData, endMove.mock.calls.length]).toEqual([0, 1]);
   });
 
   it("keeps Has update when a worker's chat, the manager's chat or a button is clicked", async () => {
@@ -218,15 +242,18 @@ describe("TaskCard", () => {
     expect(await sentRequest()).toEqual(expected);
   });
 
-  it.each(["task-card-move-to-end-t1", "task-card-resolve-t1"])(
+  it.each(["task-card-move-to-end-t1", "task-card-resolve-t1", "task-card-title-t1"])(
     "%s tells the board of the move, and undoes that when the move fails",
-    async (button) => {
+    async (target) => {
       const undo = vi.fn();
       const onMoveDown = vi.fn(() => undo);
       fetchMock.mockImplementation(async () => jsonResponse({ detail: "unavailable" }, 503));
-      renderCard(agentTask("t1"), { onMoveDown });
+      renderCard(agentTask("t1", { has_update: true }), {
+        onMoveDown,
+        clearingUpdateMovesCard: true,
+      });
 
-      fireEvent.click(screen.getByTestId(button));
+      fireEvent.click(screen.getByTestId(target));
 
       expect(onMoveDown).toHaveBeenCalledWith("t1");
       await waitFor(() => expect(undo).toHaveBeenCalledTimes(1));

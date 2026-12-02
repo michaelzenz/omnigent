@@ -1,4 +1,4 @@
-import { memo, type ReactNode, useState } from "react";
+import { memo, type ReactNode, useEffect, useRef, useState } from "react";
 import { CheckIcon, MessageSquareIcon, NotebookTextIcon, XIcon } from "lucide-react";
 import { RunningDot } from "@/components/RunningDot";
 import { Badge } from "@/components/ui/badge";
@@ -52,6 +52,11 @@ interface TaskCardProps {
    * board calls the returned function if the move fails.
    */
   onMoveDown?: (taskId: string) => () => void;
+  /**
+   * Whether clearing the update flag moves the card down, as the Updates first
+   * sort does. The card then tells ``onMoveDown`` of the move.
+   */
+  clearingUpdateMovesCard?: boolean;
 }
 
 /** One task on the Global Hub board: its header, overview, details, note, assets and workers. */
@@ -61,12 +66,17 @@ export const TaskCard = memo(function TaskCard({
   managerSessionId,
   isLast,
   onMoveDown,
+  clearingUpdateMovesCard = false,
 }: TaskCardProps) {
   const moveToEnd = useMoveTaskToQueueEnd(task.id);
   const resolve = usePatchAgentTask(task.id);
   const reprioritize = usePatchAgentTask(task.id);
   const clearNews = usePatchAgentTask(task.id);
   const hasUpdate = task.has_update === true && !clearNews.isPending;
+  const cancelUpdateMove = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    if (task.has_update !== true) endMove(cancelUpdateMove);
+  }, [task.has_update]);
   const resolved = task.state === "agent-resolved";
   const failure = moveToEnd.error ?? resolve.error ?? reprioritize.error ?? clearNews.error;
   const priority = reprioritize.isPending
@@ -85,7 +95,11 @@ export const TaskCard = memo(function TaskCard({
       onClickCapture={
         hasUpdate
           ? (event) => {
-              if (clearsUpdateFlag(event.target)) clearNews.mutate({ has_update: false });
+              if (!clearsUpdateFlag(event.target)) return;
+              cancelUpdateMove.current = clearingUpdateMovesCard
+                ? onMoveDown?.(task.id)
+                : undefined;
+              clearNews.mutate({ has_update: false }, { onError: () => endMove(cancelUpdateMove) });
             }
           : undefined
       }
@@ -225,6 +239,12 @@ export const TaskCard = memo(function TaskCard({
 
 function clearsUpdateFlag(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest("[data-clears-update-flag]") !== null;
+}
+
+/** Cancels the board's mark of a move, if the move has not landed yet, and forgets it. */
+function endMove(cancel: { current: (() => void) | undefined }): void {
+  cancel.current?.();
+  cancel.current = undefined;
 }
 
 /** The manager's name; while the manager has a session, a button that opens its chat. */

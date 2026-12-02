@@ -40,7 +40,8 @@ function boardCards(pages: AgentTaskBoard[]): AgentTaskCard[] {
  * "Hide resolved" switch only the active and idle cards. The Updates first sort
  * puts the cards with news on top. A worker whose session finished a turn that
  * the user has not seen has a dot. When the order of the cards changes, the
- * card that the user looks at stays in place.
+ * card that the user looks at stays in place. A card that moves down because
+ * the user cleared its news leaves its place and the focus to the next card.
  *
  * @param scrollRoot - The element the board scrolls in.
  * @param query - The search, or an empty string to show the whole board.
@@ -165,6 +166,7 @@ export function TaskBoard({
                 index === cards.length - 1
               }
               onMoveDown={markMoveDown}
+              clearingUpdateMovesCard={sort === "updates_first"}
             />
           );
         })}
