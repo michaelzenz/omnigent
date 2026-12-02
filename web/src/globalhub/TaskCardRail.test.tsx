@@ -40,9 +40,9 @@ function renderRail(...tasks: AgentTaskCard[]): void {
   );
 }
 
-function openWorkersTab(scope: Pick<typeof screen, "getByRole"> = screen): void {
+function openAssetsTab(scope: Pick<typeof screen, "getByRole"> = screen): void {
   // Radix selects a tab on focus; jsdom's click does not move focus.
-  const tab = scope.getByRole("tab", { name: /Workers/ });
+  const tab = scope.getByRole("tab", { name: /Assets/ });
   fireEvent.focus(tab);
   fireEvent.click(tab);
 }
@@ -75,6 +75,7 @@ describe("TaskCardRail", () => {
         workers: [taskWorker("w1")],
       }),
     );
+    openAssetsTab();
 
     expect(screen.getByRole("tab", { name: "Assets (2)" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Workers (1)" })).toBeInTheDocument();
@@ -91,6 +92,7 @@ describe("TaskCardRail", () => {
 
   it("removes an asset without asking", async () => {
     renderRail(agentTask("t1", { assets: [taskAsset("a1", { title: "Design doc" })] }));
+    openAssetsTab();
 
     fireEvent.click(screen.getByRole("button", { name: "Remove Design doc" }));
 
@@ -107,6 +109,7 @@ describe("TaskCardRail", () => {
         workers: [taskWorker("w1", { title: "Fixing retries" })],
       }),
     );
+    openAssetsTab();
 
     const withWorker = within(screen.getByTestId("task-asset-a1"));
     fireEvent.click(withWorker.getByRole("button", { name: "1 session" }));
@@ -120,9 +123,10 @@ describe("TaskCardRail", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows each worker's session state, a chat button and a link to its session", () => {
+  it("opens on the workers, each with its session state, a chat button and a link to its session", () => {
     renderRail(
       agentTask("t1", {
+        assets: [taskAsset("a1")],
         workers: [
           taskWorker("w1", { title: "Fixing retries" }, { pending_elicitations_count: 1 }),
           taskWorker("w2", {}, { title: null }),
@@ -130,8 +134,7 @@ describe("TaskCardRail", () => {
       }),
     );
 
-    openWorkersTab();
-
+    expect(screen.getByRole("tab", { name: /Workers/ })).toHaveAttribute("aria-selected", "true");
     const waiting = within(screen.getByTestId("task-worker-w1"));
     expect(waiting.getByText("Needs response")).toBeInTheDocument();
     expect(waiting.getByRole("link", { name: "Open Fixing retries" })).toHaveAttribute(
@@ -154,7 +157,7 @@ describe("TaskCardRail", () => {
       agentTask("t1", { workers: [onShared("w1")] }),
       agentTask("t2", { workers: [onShared("w2"), taskWorker("w3")] }),
     );
-    openWorkersTab(within(screen.getByTestId("task-card-rail-t2")));
+    openAssetsTab(within(screen.getByTestId("task-card-rail-t1")));
     const dots = (testId: string) =>
       within(screen.getByTestId(testId)).queryAllByRole("img", { name: "New messages" }).length;
 
