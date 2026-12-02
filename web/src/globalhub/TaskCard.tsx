@@ -270,6 +270,7 @@ function InternalNoteButton({ taskId }: { taskId: string }) {
           size="lg"
           className="w-full justify-start font-medium aria-expanded:bg-accent aria-expanded:text-foreground"
           aria-label="Show the internal note"
+          title="Internal note that the manager maintains and reads as context of this task"
           data-keeps-update-flag=""
           data-testid={`task-card-note-${taskId}`}
         >
