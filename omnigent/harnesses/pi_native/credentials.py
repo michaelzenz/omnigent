@@ -594,6 +594,20 @@ def pi_own_login_serves_reference(reference: str | None, agent_dir: Path | None 
     return any(model.reference == reference for model in _pi_own_login_models(root))
 
 
+def without_managed_pi_provider(model: str) -> str:
+    """Return a model id without the managed Pi provider that qualifies it.
+
+    The host's Pi model list, which both Pi harnesses share, qualifies each id
+    with the managed provider that serves it, e.g.
+    ``"omnigent/system.ai.claude-opus-5-5"``. The headless Pi executor routes
+    models through providers of its own, so it needs the bare id,
+    ``"system.ai.claude-opus-5-5"``. Other ids, e.g. ``"moonshotai/kimi-k2.6"``,
+    come back unchanged.
+    """
+    provider, separator, bare = model.partition("/")
+    return bare if separator and bare and provider in _PI_MANAGED_PROVIDER_IDS else model
+
+
 def pi_native_model_options(
     *,
     config_loader: Callable[[], dict[str, object]] | None = None,

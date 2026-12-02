@@ -2062,6 +2062,19 @@ class TestResolveModel(unittest.TestCase):
             "config-model",
         )
 
+    def test_a_model_from_the_shared_pi_list_loses_its_managed_provider(self):
+        with patch("omnigent.inner.pi_executor._find_pi_cli", return_value="/usr/bin/pi"):
+            executor = PiExecutor()
+        models = [
+            "omnigent/system.ai.claude-opus-5-5",
+            "omnigent-openai/system.ai.glm-5-3-flash",
+            "moonshotai/kimi-k2.6",
+        ]
+        self.assertEqual(
+            [_run(executor._resolve_model(ExecutorConfig(model=model))) for model in models],
+            ["system.ai.claude-opus-5-5", "system.ai.glm-5-3-flash", "moonshotai/kimi-k2.6"],
+        )
+
 
 # ---------------------------------------------------------------------------
 # PiExecutor._build_env_and_dir tests

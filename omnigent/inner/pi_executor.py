@@ -63,6 +63,7 @@ from omnigent.harnesses.pi_native.credentials import (
     _databricks_workspace_url_for_gateway,
     _is_databricks_ai_gateway_url,
     global_pi_agent_dir,
+    without_managed_pi_provider,
 )
 from omnigent.inner.agent_env import clean_agent_env
 from omnigent.inner.native_attachments import parse_data_uri
@@ -2643,6 +2644,8 @@ class PiExecutor(Executor):
         Databricks-profile gateway path a missing model resolves from the
         Databricks Claude catalog — Pi's own default may be a direct-provider
         id the gateway rejects. Elsewhere ``None`` lets Pi pick its own default.
+        A model from the host's shared Pi model list loses its managed provider,
+        e.g. ``"omnigent/"``: this executor routes each model itself.
 
         :param config: Optional :class:`ExecutorConfig` whose ``model``
             takes precedence when set.
@@ -2651,6 +2654,8 @@ class PiExecutor(Executor):
         """
         cfg = config or ExecutorConfig()
         model = cfg.model or self._model_override
+        if model is not None:
+            model = without_managed_pi_provider(model)
         if model is None and self._gateway_uses_databricks_profile:
             # DATABRICKS-PATCH(pi-live-model-discovery): resolve from the
             # workspace, not the bundled catalog whose legacy `databricks-` ids
