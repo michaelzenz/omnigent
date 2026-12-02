@@ -31,8 +31,9 @@ firing:
 A task with ``session_mode = "continue"`` skips host resolution and session
 creation once it has a ``session_id``: the prompt goes into that session
 instead, waking its runner the way a user message would, after the session's
-sharing is synced to the automation's grantees. Its first firing creates the
-session as usual and records it as the task's ``session_id``.
+sharing is synced to the automation's grantees. There the message opens with a
+``[System: ...]`` line, so the chat shows the run as a system event. Its first
+firing creates the session as usual and records it as the task's ``session_id``.
 
 **Fire-and-forget.** The re-read + state guard run synchronously so an obviously
 dead fire costs nothing, but the session creation / launch is dispatched onto a
@@ -513,13 +514,31 @@ def unattended_run_note(sent_at: float) -> str:
     )
 
 
-def _prompt_event(prompt: str) -> SessionEventInput:
-    """Build the user-message event that carries a task's prompt to the runner."""
-    text = f"{strip_trigger_header(prompt).rstrip()}\n\n{unattended_run_note(time.time())}"
+def _prompt_event(task: ScheduledTask, session_id: str) -> SessionEventInput:
+    """Build the user-message event that carries a task's prompt to the runner.
+
+    A run into the session that the task continues opens with a ``[System: ...]``
+    line, so the chat shows it as a system event and not as a message from the user.
+
+    :param task: The task being fired.
+    :param session_id: The session that the prompt goes to.
+    """
+    prompt = strip_trigger_header(run_prompt_text(task)).rstrip()
+    text = f"{prompt}\n\n{unattended_run_note(time.time())}"
+    if task.session_mode == "continue" and task.session_id == session_id:
+        text = f"{_continued_run_header(task)}\n{text}"
     return SessionEventInput(
         type="message",
         data={"role": "user", "content": [{"type": "input_text", "text": text}]},
     )
+
+
+def _continued_run_header(task: ScheduledTask) -> str:
+    """The ``[System: ...]`` line that opens a run into the session that ``task`` continues."""
+    if task.kind == "reminder":
+        return "[System: reminder fired]"
+    name = " ".join(task.name.split())
+    return f'[System: automation "{name}" fired]'
 
 
 def build_on_fire(
@@ -2688,7 +2707,7 @@ async def _send_prompt(
         result = await _dispatch_session_event_to_runner(
             conv.id,
             conv,
-            _prompt_event(run_prompt_text(task)),
+            _prompt_event(task, conv.id),
             deps.conversation_store,
             runner_client,
             agent_name=None,
@@ -2727,7 +2746,7 @@ def _make_managed_sandbox_dispatch(deps: FireDeps) -> LaunchDispatch:
         # No browser preference applies to a fire; keep the server default.
         await deps.startup_inputs.enqueue(
             conv.id,
-            _prompt_event(run_prompt_text(task)),
+            _prompt_event(task, conv.id),
             user_id=task.user_id or RESERVED_USER_LOCAL,
             headers=Headers({BACKGROUND_SESSION_TITLES_HEADER: "on"}),
         )

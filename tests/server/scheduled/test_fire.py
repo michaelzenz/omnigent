@@ -1658,11 +1658,32 @@ async def test_connected_host_dispatch_uses_resolved_local_owner(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("header", ["", TRIGGER_HEADER])
+@pytest.mark.parametrize(
+    ("header", "task_fields", "opening"),
+    [
+        ("", {}, ""),
+        (TRIGGER_HEADER, {}, ""),
+        ("", {"session_mode": "continue"}, ""),
+        (
+            "",
+            {"session_mode": "continue", "session_id": "conv_1"},
+            '[System: automation "nightly" fired]\n',
+        ),
+        (
+            "",
+            {"session_mode": "continue", "session_id": "conv_1", "kind": "reminder"},
+            "[System: reminder fired]\n",
+        ),
+    ],
+)
 async def test_sent_prompt_tells_the_agent_no_one_is_watching(
-    monkeypatch: pytest.MonkeyPatch, header: str
+    monkeypatch: pytest.MonkeyPatch, header: str, task_fields: dict[str, Any], opening: str
 ) -> None:
-    """The message a fire sends drops the trigger header and ends with the unattended-run note."""
+    """The message a fire sends drops the trigger header and ends with the unattended-run note.
+
+    A run into the session that the task continues opens with a system line, so the chat
+    shows it as a system event. The first run, which creates that session, does not.
+    """
     import omnigent.server.routes.sessions as sessions_routes
 
     sent: list[SessionEventInput] = []
@@ -1682,7 +1703,7 @@ async def test_sent_prompt_tells_the_agent_no_one_is_watching(
     monkeypatch.setattr(
         sessions_routes, "_dispatch_session_event_to_runner", _dispatch_session_event_to_runner
     )
-    task = _task(prompt=f"{header}Merge the open Dependabot PRs.\n")
+    task = _task(prompt=f"{header}Merge the open Dependabot PRs.\n", **task_fields)
     monkeypatch.setattr(fire_mod.time, "time", lambda: 1_794_895_414.9)
 
     await fire_mod._send_prompt(
@@ -1696,7 +1717,7 @@ async def test_sent_prompt_tells_the_agent_no_one_is_watching(
         [
             {
                 "type": "input_text",
-                "text": "Merge the open Dependabot PRs.\n\n"
+                "text": f"{opening}Merge the open Dependabot PRs.\n\n"
                 + fire_mod.unattended_run_note(1_794_895_414),
             }
         ]

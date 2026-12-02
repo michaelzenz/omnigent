@@ -190,6 +190,9 @@ but records each one on the claimed run instead of inserting a new run:
 A task that continues a session replaces steps 2 to 4 once it has a
 `session_id`: it checks the session, wakes its runner the way a user message
 would, and sends the prompt, also while the session is busy with an earlier turn.
+The prompt opens with a `[System: reminder fired]` or
+`[System: automation "<name>" fired]` line, so the chat shows the run as a
+system event and not as a message from the user.
 It records `succeeded` once the prompt is delivered, without waiting for the turn.
 Trigger automations are the exception. A trigger automation is such a task whose
 prompt starts with the opening sentence of a Jira, Slack, GitHub, Linear or
