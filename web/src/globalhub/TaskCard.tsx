@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   type AgentTask,
   type AgentTaskCard,
@@ -283,19 +284,25 @@ function InternalNoteButton({ taskId }: { taskId: string }) {
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          size="lg"
-          className="w-full justify-start font-medium aria-expanded:bg-accent aria-expanded:text-foreground"
-          aria-label="Show the internal note"
-          title="Internal note that the manager maintains and reads as context of this task"
-          data-testid={`task-card-note-${taskId}`}
-        >
-          <NotebookTextIcon aria-hidden />
-          <span className="truncate">Show note</span>
-        </Button>
-      </PopoverTrigger>
+      <Tooltip delayDuration={0}>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button
+              variant="outline"
+              size="lg"
+              className="w-full justify-start font-medium aria-expanded:bg-accent aria-expanded:text-foreground"
+              aria-label="Show the internal note"
+              data-testid={`task-card-note-${taskId}`}
+            >
+              <NotebookTextIcon aria-hidden />
+              <span className="truncate">Show note</span>
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>
+          Internal note that the manager maintains and reads as context of this task
+        </TooltipContent>
+      </Tooltip>
       <PopoverContent
         align="start"
         className="max-h-[min(28rem,60vh)] w-[min(36rem,calc(100vw-2rem))] overflow-y-auto break-words"
