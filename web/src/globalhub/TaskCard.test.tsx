@@ -145,30 +145,27 @@ describe("TaskCard", () => {
     expect(screen.getByTestId("task-card-title-t2")).not.toHaveClass("ring-amber-400/50");
   });
 
-  it("shows Has update until a click on the card clears it", async () => {
-    renderCard(agentTask("t1", { has_update: true }));
+  it.each([
+    { part: "title", target: () => screen.getByTestId("task-card-title-t1") },
+    { part: "overview", target: () => screen.getByText("Retries fail on 503.") },
+  ])("shows Has update until a click on its $part clears it", async ({ target }) => {
+    renderCard(agentTask("t1", { has_update: true, description: "Retries fail on 503." }));
     renderCard(agentTask("t2"));
 
     expect(within(screen.getByTestId("task-card-t1")).getByText("Has update")).toBeInTheDocument();
     expect(within(screen.getByTestId("task-card-t2")).queryByText("Has update")).toBeNull();
     fireEvent.click(screen.getByTestId("task-card-title-t2"));
-    fireEvent.click(screen.getByTestId("task-card-title-t1"));
+    fireEvent.click(target());
 
     expect(await sentRequest()).toEqual(["/v1/agent-tasks/t1", "PATCH", { has_update: false }]);
   });
 
-  it("clears Has update when a button on the card is clicked, and the button still works", async () => {
-    renderCard(agentTask("t1", { has_update: true }));
+  it("keeps Has update when a worker's chat, the manager's chat or a button is clicked", async () => {
+    renderCard(
+      agentTask("t1", { manager_id: "m1", has_update: true, workers: [taskWorker("w1")] }),
+    );
 
-    fireEvent.click(screen.getByTestId("task-card-delete-t1"));
-
-    expect(await sentRequest()).toEqual(["/v1/agent-tasks/t1", "PATCH", { has_update: false }]);
-    expect(await screen.findByTestId("task-confirm-button")).toBeInTheDocument();
-  });
-
-  it("keeps Has update when the card moves to the queue end or the manager's chat opens", async () => {
-    renderCard(agentTask("t1", { manager_id: "m1", has_update: true }));
-
+    fireEvent.click(screen.getByRole("button", { name: "Chat with Session w1" }));
     fireEvent.click(screen.getByRole("button", { name: "Chat with Storage" }));
     fireEvent.click(screen.getByTestId("task-card-move-to-end-t1"));
 

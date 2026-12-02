@@ -85,7 +85,7 @@ export const TaskCard = memo(function TaskCard({
       onClickCapture={
         hasUpdate
           ? (event) => {
-              if (!keepsUpdateFlag(event.target)) clearNews.mutate({ has_update: false });
+              if (clearsUpdateFlag(event.target)) clearNews.mutate({ has_update: false });
             }
           : undefined
       }
@@ -99,6 +99,7 @@ export const TaskCard = memo(function TaskCard({
                 task.match?.title_match && cn("rounded-md px-1", SEARCH_MATCH_CLASSES),
               )}
               data-board-search-text
+              data-clears-update-flag=""
               data-testid={`task-card-title-${task.id}`}
             >
               {task.title}
@@ -112,7 +113,7 @@ export const TaskCard = memo(function TaskCard({
             {hasUpdate && (
               <Badge
                 variant="outline"
-                title="The manager flagged news on this task. Click the card to clear it."
+                title="The manager flagged news on this task. Click the title or the overview to clear it."
                 className="shrink-0 border-[1.5px] border-brand-accent/60 bg-brand-accent/10 text-brand-accent"
               >
                 Has update
@@ -155,7 +156,6 @@ export const TaskCard = memo(function TaskCard({
                 moveToEnd.mutate(undefined, { onError: () => cancelMove?.() });
               }}
               data-testid={`task-card-move-to-end-${task.id}`}
-              data-keeps-update-flag=""
             >
               {moveToEnd.isPending ? "Moving…" : "Move to queue end"}
             </Button>
@@ -186,7 +186,7 @@ export const TaskCard = memo(function TaskCard({
       </header>
       <div className="grid min-w-0 gap-4 p-4 @4xl:min-h-64 @4xl:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="grid min-w-0 content-start gap-4">
-          <section className="min-w-0">
+          <section className="min-w-0" data-clears-update-flag="">
             <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
               Overview
             </h3>
@@ -223,8 +223,8 @@ export const TaskCard = memo(function TaskCard({
   );
 });
 
-function keepsUpdateFlag(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest("[data-keeps-update-flag]") !== null;
+function clearsUpdateFlag(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest("[data-clears-update-flag]") !== null;
 }
 
 /** The manager's name; while the manager has a session, a button that opens its chat. */
@@ -247,7 +247,6 @@ function ManagerName({
       variant="outline"
       size="lg"
       className="w-full justify-start font-medium aria-pressed:bg-accent aria-pressed:text-foreground"
-      data-keeps-update-flag=""
     >
       <MessageSquareIcon aria-hidden />
       <span className="truncate">{title}</span>
@@ -271,7 +270,6 @@ function InternalNoteButton({ taskId }: { taskId: string }) {
           className="w-full justify-start font-medium aria-expanded:bg-accent aria-expanded:text-foreground"
           aria-label="Show the internal note"
           title="Internal note that the manager maintains and reads as context of this task"
-          data-keeps-update-flag=""
           data-testid={`task-card-note-${taskId}`}
         >
           <NotebookTextIcon aria-hidden />
@@ -281,7 +279,6 @@ function InternalNoteButton({ taskId }: { taskId: string }) {
       <PopoverContent
         align="start"
         className="max-h-[min(28rem,60vh)] w-[min(36rem,calc(100vw-2rem))] overflow-y-auto break-words"
-        data-keeps-update-flag=""
         data-testid={`task-card-note-box-${taskId}`}
       >
         <InternalNoteText taskId={taskId} />
