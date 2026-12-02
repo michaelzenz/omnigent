@@ -169,7 +169,7 @@ describe("TaskCardRail", () => {
     expect(screen.queryAllByRole("img", { name: "New messages" })).toEqual([]);
   });
 
-  it("outlines what a search matched, and opens on the workers when only they match", () => {
+  it("outlines what a search matched, and opens on the assets only when an asset matches", () => {
     const workers = [taskWorker("w1", { title: "Fixing retries" }), taskWorker("w2")];
     renderRail(
       agentTask("t1", {
@@ -182,6 +182,17 @@ describe("TaskCardRail", () => {
     expect(screen.getByRole("tab", { name: /Workers/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("task-worker-w1")).toHaveClass("ring-amber-400/50");
     expect(screen.getByTestId("task-worker-w2")).not.toHaveClass("ring-amber-400/50");
+
+    cleanup();
+    renderRail(
+      agentTask("t1", {
+        assets: [taskAsset("a1")],
+        workers,
+        match: { hits: 1, asset_ids: [], worker_ids: [], title_match: true },
+      }),
+    );
+
+    expect(screen.getByRole("tab", { name: /Workers/ })).toHaveAttribute("aria-selected", "true");
 
     cleanup();
     renderRail(

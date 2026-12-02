@@ -7,6 +7,7 @@ requests. Read a pull request on another GitHub host, e.g. a GitHub
 Enterprise server, through the GitHub MCP server.
 
 1. Read in one `gh api graphql -f query='...'` call, with these fields:
+   - `viewer { login }`: my GitHub login.
    - `requested`: `search(query: "is:pr is:open archived:false
      review-requested:@me", type: ISSUE, first: 50)`, the open pull requests
      that request a review from me or from one of my teams.
@@ -24,6 +25,9 @@ Enterprise server, through the GitHub MCP server.
        commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
        reviewRequests(first: 20) { nodes { requestedReviewer {
          ... on User { login } ... on Team { slug } } } }
+       timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], last: 20) { nodes {
+         ... on ReviewRequestedEvent { actor { login } requestedReviewer {
+           ... on User { login } ... on Team { slug } } } } }
        latestReviews(first: 20) { nodes { author { login } state } }
        comments(last: 5) { nodes { databaseId author { login } bodyText } }
        reviews(last: 5) { nodes { databaseId author { login } state bodyText } }
@@ -41,7 +45,12 @@ Enterprise server, through the GitHub MCP server.
      head commit, e.g. `"failure@abc12345"`; `unknown` when there is no
      result.
    - `review`: the latest review state of each reviewer, and `pending` for
-     each requested reviewer, e.g. `"approved:alice;pending:bob"`.
+     each requested reviewer, e.g. `"approved:alice;pending:bob"`. A review
+     that I or my agent requested from other people is not news. When the only
+     change in `review` from `[Tracked items]` is new `pending` reviewers that
+     I requested, send the `review` offset that `[Tracked items]` shows. I
+     requested a reviewer when the newest review request for that reviewer in
+     `timelineItems` has my login as its `actor`; my agents use my login.
    - `comments`: the `databaseId` of the newest comment or review that is not
      mine. A comment from a person or from an agent counts; a bot that only
      posts check results does not.

@@ -22,14 +22,13 @@ export const SEARCH_MATCH_CLASSES =
 /**
  * A card's panel with the task's assets and workers, one tab each. Beside the
  * overview it fills the card's height; below it, it scrolls past a fixed height.
- * It opens on the workers. During a search it opens on the assets, unless only
- * workers match. A worker with new messages has a dot, and so has the Workers tab.
+ * It opens on the workers, or on the assets when a search matches one of them.
+ * A worker with new messages has a dot, and so has the Workers tab.
  */
 export function TaskCardRail({ task }: { task: AgentTaskCard }) {
   const match = task.match;
   const updatedIds = useWorkersWithUpdates(task.workers);
-  const firstTab =
-    !match || (match.asset_ids.length === 0 && match.worker_ids.length > 0) ? "workers" : "assets";
+  const firstTab = match && match.asset_ids.length > 0 ? "assets" : "workers";
   return (
     <Tabs
       key={firstTab}

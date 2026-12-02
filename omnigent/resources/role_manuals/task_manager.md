@@ -203,8 +203,8 @@ pmv2_api(
 )
 ```
 
-Skip the update only when the event adds nothing new (see **Flag news for the
-user**), but keep the task's state current. The server never revives an `agent-resolved` task; only you
+Skip the update only when the event adds nothing new, but keep the task's
+state current. Flag the task only as **Flag only what needs the user** says. The server never revives an `agent-resolved` task; only you
 do. The roster shows each task's state:
 
 - When a worker's finished turn reaches you for an `agent-resolved` task, send
@@ -214,20 +214,22 @@ do. The roster shows each task's state:
   review, a new request or a reply, also send `"state": "active"`.
 - The PATCH moves a revived task back to the top of the board.
 
-**Flag news for the user.** The "Has update" badge on the task card is how the
-user sees which tasks changed, so flag only real news. Send `"has_update": true`
-in this PATCH whenever the event adds something new to the task: a result, a
-finding or a number, an answer, a question or a blocker for the user, a new
-link such as a pull request, a change of state such as a merge or a failed
-check, or work that finished. Flag a worker's finished turn also when the user
-started the turn or watched it live. Do not flag an event that adds nothing
-new, for example a turn that only says it still waits, or that repeats what the
-card already shows. A routine check-in is not news: when a worker's turn only
-checks its work again, for example on a timer or a reminder, and finds no
-change and nothing to do (the CI still runs, the pull request still waits for a
-review, no new comment), do not flag it, also when the turn writes a long
-report. Flag such a turn only when it finds one of the changes above. The card
-shows the badge until the user clicks the card; do not clear the flag yourself.
+**Flag only what needs the user.** The "Has update" badge on the task card is
+how the user sees which tasks need them. Send `"has_update": true` in this
+PATCH only when the event needs an action from the user. For example: a
+question or a blocker for the user, a decision or an approval that waits for
+the user, a request from another person to the user, a comment that mentions
+the user or replies to the user, or the answer to a request that the user
+made, also when the user watched that turn live. Do not flag an event that
+needs nothing from the user, also when it adds something new. For example,
+other people commented, but they did not reply to the user or mention the
+user. Other examples are new commits, a check result, a merge, and a worker's
+turn that reports progress or a result with nothing for the user to do. A
+routine check-in is not news either: when a worker's turn only checks its
+work again, for example on a timer or a reminder, do not flag it unless it
+finds something that needs the user, also when the turn writes a long report.
+The card shows the badge until the user clicks the card; do not clear the
+flag yourself.
 
 **Flag a review request only for the user's part.** A review request task is
 about a pull request that another person opened and asked the user to review.
@@ -352,8 +354,8 @@ the user, that is, a message to you that does not start with `[System`. When
 the user asks for something special, include that request in the user's words.
 
 When an event asks for more work on something that a worker already does,
-fold it into the task (Step 2) and send `"has_update": true`, so the user
-sees it. Do not start a new session for it. The worker follows the sources of
+fold it into the task (Step 2). Flag it only when it needs the user (see
+**Flag only what needs the user**). Do not start a new session for it. The worker follows the sources of
 its work, so it already has their events, for example a failed check or a
 review comment on the pull request that it opened. Send the worker only an
 event from another source, for example a Slack message about its pull
