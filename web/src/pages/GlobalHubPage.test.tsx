@@ -218,24 +218,28 @@ describe("GlobalHubPage", () => {
     expect(board().dataset.hideResolved).toBe("true");
   });
 
-  it("sorts the board with updates first from the sort menu, remembers it, and keeps search order", async () => {
+  it("sorts the board with updates first by default, remembers a pick from the sort menu, and keeps search order", async () => {
     const settings = { host_id: "host_laptop", workspace: "/srv", report_new_sessions: true };
     const board = () => screen.getByTestId("globalhub-task-board");
+    const pickSort = async (sort: string) => {
+      fireEvent.pointerDown(screen.getByTestId("globalhub-sort-button"), { button: 0 });
+      fireEvent.click(await screen.findByTestId(`globalhub-sort-option-${sort}`));
+    };
     renderPage(settings);
     const before = board().dataset.sort;
 
-    fireEvent.pointerDown(screen.getByTestId("globalhub-sort-button"), { button: 0 });
-    fireEvent.click(await screen.findByTestId("globalhub-sort-option-updates_first"));
+    await pickSort("default");
     const picked = board().dataset.sort;
     cleanup();
     renderPage(settings);
     const remembered = board().dataset.sort;
+    await pickSort("updates_first");
     fireEvent.change(screen.getByRole("textbox", { name: "Search tasks" }), {
       target: { value: "retries" },
     });
     await waitFor(() => expect(board().dataset.query).toBe("retries"));
 
-    expect([before, picked, remembered]).toEqual(["default", "updates_first", "updates_first"]);
+    expect([before, picked, remembered]).toEqual(["updates_first", "default", "default"]);
     expect(board().dataset.sort).toBe("default");
     expect(screen.getByTestId("globalhub-sort-button")).toBeDisabled();
   });

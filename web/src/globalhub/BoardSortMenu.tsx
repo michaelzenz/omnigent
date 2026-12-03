@@ -12,14 +12,14 @@ import type { BoardSort } from "@/hooks/useGlobalHubTasks";
 import { cn } from "@/lib/utils";
 
 const SORT_LABELS: Record<BoardSort, string> = {
-  default: "Default",
+  default: "Board order",
   updates_first: "Updates first",
 };
 
 /**
- * The page-header button that picks how the board orders its cards. Default is
- * board order; Updates first puts the cards with news on top, each group in
- * board order. A search keeps the best match first, so the button is off then.
+ * The page-header button that picks how the board orders its cards. Updates
+ * first, the default, puts the cards with news on top, each group in board
+ * order. A search keeps the best match first, so the button is off then.
  */
 export function BoardSortMenu({
   value,

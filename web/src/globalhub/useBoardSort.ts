@@ -3,23 +3,26 @@ import type { BoardSort } from "@/hooks/useGlobalHubTasks";
 import { globalHubStorageKey } from "@/lib/globalHubStorage";
 import { subscribeIdentity } from "@/lib/identity";
 
+const DEFAULT_BOARD_SORT: BoardSort = "updates_first";
+
 function boardSortKey(): string | null {
   return globalHubStorageKey("board-sort");
 }
 
 function readBoardSort(key: string | null): BoardSort {
-  if (key === null) return "default";
+  if (key === null) return DEFAULT_BOARD_SORT;
   try {
-    return localStorage.getItem(key) === "updates_first" ? "updates_first" : "default";
+    const saved = localStorage.getItem(key);
+    return saved === "default" || saved === "updates_first" ? saved : DEFAULT_BOARD_SORT;
   } catch {
-    return "default";
+    return DEFAULT_BOARD_SORT;
   }
 }
 
 function saveBoardSort(key: string | null, sort: BoardSort): void {
   if (key === null) return;
   try {
-    if (sort === "default") localStorage.removeItem(key);
+    if (sort === DEFAULT_BOARD_SORT) localStorage.removeItem(key);
     else localStorage.setItem(key, sort);
   } catch {
     // The sort still holds until the page reloads.
@@ -28,7 +31,8 @@ function saveBoardSort(key: string | null, sort: BoardSort): void {
 
 /**
  * How the board orders its cards, kept in this browser for the signed-in user.
- * Until the user is known, a change stays in memory.
+ * A user who has not picked a sort sees updates first. Until the user is known,
+ * a change stays in memory.
  *
  * @returns The sort, and a function that sets it.
  */
