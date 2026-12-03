@@ -290,6 +290,53 @@ async def test_the_broker_routes_waiting_events_to_a_tasks_manager_and_records_t
     assert (retried.status_code, elsewhere.status_code) == (200, 409)
 
 
+async def test_the_broker_routes_waiting_events_straight_to_a_session_that_follows_their_source(
+    auth_client: httpx.AsyncClient, db_uri: str
+) -> None:
+    SqlAlchemySubscriptionStore(db_uri).set_routing(
+        owner_user_id=ALICE_ID, source_type=SLACK_CONVERSATION, routing="broker"
+    )
+    follower, other_follower, archived_follower, bystander = (_session(db_uri) for _ in range(4))
+    SqlAlchemyConversationStore(db_uri).update_conversation(archived_follower, archived=True)
+    for session_id in (follower, other_follower, archived_follower):
+        _follow(db_uri, session_id, SLACK_DM)
+    reply = await _create(
+        auth_client, "alice: yes, go ahead", source=SLACK_CONVERSATION, source_key=SLACK_DM
+    )
+    unfollowed = await _create(auth_client, "Review comment", source=PULL_REQUEST, source_key=PR)
+
+    async def route(
+        event_ids: list[str], session_id: str, headers: dict[str, str] = ALICE
+    ) -> httpx.Response:
+        return await auth_client.post(
+            f"{ROUTE}/batch-route-follower",
+            json={"event_ids": event_ids, "session_id": session_id},
+            headers=headers,
+        )
+
+    refused = [
+        (await route([reply["id"]], bystander)).status_code,
+        (await route([reply["id"], unfollowed["id"]], follower)).status_code,
+        (await route([reply["id"]], archived_follower)).status_code,
+        (await route([reply["id"]], uuid.uuid4().hex)).status_code,
+        (await route([reply["id"]], follower, headers=BOB)).status_code,
+    ]
+    routed = await route([reply["id"]], follower)
+    retried = await route([reply["id"]], follower)
+    elsewhere = await route([reply["id"]], other_follower)
+
+    assert (reply["state"], reply["target_session_id"]) == ("unrouted", None)
+    assert refused == [409, 409, 409, 409, 404]
+    assert [
+        (event["id"], event["state"], event["target_session_id"], event["task_id"])
+        for event in routed.json()["data"]
+    ] == [(reply["id"], "routed", follower, None)]
+    assert (retried.status_code, elsewhere.status_code) == (200, 409)
+    still_waiting = SqlAlchemyTaskEventStore(db_uri).get(unfollowed["id"], owner_user_id=ALICE_ID)
+    assert still_waiting is not None
+    assert still_waiting.state == "unrouted"
+
+
 async def test_dismiss_settles_only_the_callers_events_and_repeats_safely(
     auth_client: httpx.AsyncClient,
 ) -> None:

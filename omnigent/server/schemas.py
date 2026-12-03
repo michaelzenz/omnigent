@@ -7317,6 +7317,19 @@ class RouteAgentTaskEventsToTaskRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class RouteAgentTaskEventsToFollowerRequest(BaseModel):
+    """Route events that wait for the broker to a session that follows their sources.
+
+    The session gets each event once, as it gets the events of the sources that
+    it follows.
+    """
+
+    event_ids: list[str] = Field(..., min_length=1, max_length=100)
+    session_id: str
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class AssignAgentTaskEventRequest(BaseModel):
     """Assign one of the caller's events to one of their tasks, and mark the event handled.
 

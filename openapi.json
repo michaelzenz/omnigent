@@ -11783,6 +11783,31 @@
         "title": "RouteAgentTaskEventsRequest",
         "type": "object"
       },
+      "RouteAgentTaskEventsToFollowerRequest": {
+        "additionalProperties": false,
+        "description": "Route events that wait for the broker to a session that follows their sources.\n\nThe session gets each event once, as it gets the events of the sources that\nit follows.",
+        "properties": {
+          "event_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Event Ids",
+            "type": "array"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_ids",
+          "session_id"
+        ],
+        "title": "RouteAgentTaskEventsToFollowerRequest",
+        "type": "object"
+      },
       "RouteAgentTaskEventsToTaskRequest": {
         "additionalProperties": false,
         "description": "Route events that wait for the broker to one of the caller's tasks.\n\nThe events go to the session of the task's manager, and each event records\nthe task. The manager does not follow their sources.",
@@ -38099,6 +38124,48 @@
           }
         },
         "summary": "Create Event",
+        "tags": [
+          "agent-tasks"
+        ]
+      }
+    },
+    "/v1/task-events/batch-route-follower": {
+      "post": {
+        "description": "Route events that wait for the broker to a session that follows their sources.\n\nThe session gets each event once, as it gets the events of the sources\nthat it follows. Either every event is routed or none is. Events already\nrouted to that session are left as they are, so a retry is safe. A\nsession that is gone or archived, or that does not follow the source of\nan event, takes no events.",
+        "operationId": "route_events_to_follower_v1_task_events_batch_route_follower_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteAgentTaskEventsToFollowerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTaskEventList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Route Events To Follower",
         "tags": [
           "agent-tasks"
         ]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from collections.abc import Callable
 from typing import cast
 
 from fastapi import APIRouter, Request
@@ -23,6 +24,7 @@ from omnigent.server.schemas import (
     AssignAgentTaskEventRequest,
     CreateAgentTaskEventRequest,
     RouteAgentTaskEventsRequest,
+    RouteAgentTaskEventsToFollowerRequest,
     RouteAgentTaskEventsToTaskRequest,
 )
 from omnigent.stores import ConversationStore
@@ -144,6 +146,37 @@ def create_agent_task_events_router(
 
         return task_event_response(await asyncio.to_thread(create))
 
+    def route_waiting_events(
+        event_ids: list[str],
+        *,
+        owner_user_id: str | None,
+        session_id: str,
+        task_id: str | None = None,
+        check: Callable[[TaskEvent], None] | None = None,
+    ) -> list[TaskEvent]:
+        for event_id in event_ids:
+            event = events.get(event_id, owner_user_id=owner_user_id)
+            if event is None:
+                raise OmnigentError(f"task event {event_id} not found", code=ErrorCode.NOT_FOUND)
+            routed_here = (
+                event.state == "routed"
+                and event.target_session_id == session_id
+                and event.task_id == task_id
+            )
+            if event.state != "unrouted" and not routed_here:
+                raise OmnigentError(
+                    f"task event {event_id} is {event.state}, not waiting for the broker",
+                    code=ErrorCode.CONFLICT,
+                )
+            if check is not None:
+                check(event)
+        routed = events.route_to_session(
+            event_ids, owner_user_id=owner_user_id, session_id=session_id, task_id=task_id
+        )
+        if routed is None:
+            raise OmnigentError("task events changed while routing", code=ErrorCode.CONFLICT)
+        return routed
+
     def route_to_manager(
         event_ids: list[str],
         *,
@@ -164,26 +197,9 @@ def create_agent_task_events_router(
                     "the manager's session is gone; route to another manager",
                     code=ErrorCode.CONFLICT,
                 )
-        for event_id in event_ids:
-            event = events.get(event_id, owner_user_id=owner_user_id)
-            if event is None:
-                raise OmnigentError(f"task event {event_id} not found", code=ErrorCode.NOT_FOUND)
-            routed_here = (
-                event.state == "routed"
-                and event.target_session_id == session_id
-                and event.task_id == task_id
-            )
-            if event.state != "unrouted" and not routed_here:
-                raise OmnigentError(
-                    f"task event {event_id} is {event.state}, not waiting for the broker",
-                    code=ErrorCode.CONFLICT,
-                )
-        routed = events.route_to_session(
+        return route_waiting_events(
             event_ids, owner_user_id=owner_user_id, session_id=session_id, task_id=task_id
         )
-        if routed is None:
-            raise OmnigentError("task events changed while routing", code=ErrorCode.CONFLICT)
-        return routed
 
     @router.post("/task-events/batch-route-manager", response_model=AgentTaskEventList)
     async def route_events_to_manager(
@@ -234,6 +250,49 @@ def create_agent_task_events_router(
                 owner_user_id=user_id,
                 manager_id=task.manager_id,
                 task_id=task.id,
+            )
+
+        routed = await asyncio.to_thread(route)
+        return AgentTaskEventList(data=[task_event_response(event) for event in routed])
+
+    @router.post("/task-events/batch-route-follower", response_model=AgentTaskEventList)
+    async def route_events_to_follower(
+        request: Request, body: RouteAgentTaskEventsToFollowerRequest
+    ) -> AgentTaskEventList:
+        """Route events that wait for the broker to a session that follows their sources.
+
+        The session gets each event once, as it gets the events of the sources
+        that it follows. Either every event is routed or none is. Events already
+        routed to that session are left as they are, so a retry is safe. A
+        session that is gone or archived, or that does not follow the source of
+        an event, takes no events.
+        """
+        user_id = require_user(request, auth_provider)
+        session_id = normalize_uuid(body.session_id) or body.session_id
+
+        def follows(event: TaskEvent) -> None:
+            followers = (
+                subscriptions.subscribers(owner_user_id=user_id, source_key=event.source_key)
+                if event.source_key
+                else []
+            )
+            if session_id not in followers:
+                raise OmnigentError(
+                    f"the session does not follow the source of task event {event.id}; "
+                    "route it to a task or a manager",
+                    code=ErrorCode.CONFLICT,
+                )
+
+        def route() -> list[TaskEvent]:
+            if conversation_store is not None:
+                session = conversation_store.get_conversation(session_id)
+                if session is None or session.archived:
+                    raise OmnigentError(
+                        "the session is gone; route the events to its task",
+                        code=ErrorCode.CONFLICT,
+                    )
+            return route_waiting_events(
+                body.event_ids, owner_user_id=user_id, session_id=session_id, check=follows
             )
 
         routed = await asyncio.to_thread(route)
