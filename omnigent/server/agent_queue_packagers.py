@@ -499,9 +499,7 @@ class EventNoticeWriter:
             }
             for cluster in cluster_by_tags(waiting)
         ]
-        return json.dumps(
-            {"prompt": _BROKER_PROMPT, "clusters": clusters}, ensure_ascii=False, indent=2
-        )
+        return _BROKER_PROMPT + json.dumps({"clusters": clusters}, ensure_ascii=False, indent=2)
 
     def _followed_by(self, owner: str | None, source_key: str) -> dict[str, Any]:
         followers = self._board.subscriptions.subscribers(

@@ -178,6 +178,12 @@ def _state(board: BoardStores, event_id: str) -> str | None:
     return event.state if event is not None else None
 
 
+def _routing_notice(text: str | None) -> dict[str, Any]:
+    """Read a broker routing notice: its system line, then its clusters as JSON."""
+    assert text is not None and text.startswith(ROUTE_PROMPT)
+    return json.loads(text.removeprefix(ROUTE_PROMPT))
+
+
 async def test_waiting_events_become_items_for_each_users_broker(
     board: BoardStores, sessions: RoleSessionStores, send_deps: SessionSendDeps
 ) -> None:
@@ -262,9 +268,8 @@ async def test_the_notice_carries_the_items_waiting_events_in_tag_clusters(
     board.events.route_to_session([routed], owner_user_id=ALICE, session_id=uuid.uuid4().hex)
     writer = EventNoticeWriter(board=board, conversations=sessions.conversation_store)
 
-    notice = json.loads(writer.write(item) or "{}")
+    notice = _routing_notice(writer.write(item))
 
-    assert notice["prompt"] == ROUTE_PROMPT
     assert [
         (cluster["tags"], [event["id"] for event in cluster["events"]])
         for cluster in notice["clusters"]
@@ -308,7 +313,7 @@ async def test_the_notice_lists_the_newest_followers_of_a_broker_routed_source(
     assert item is not None
 
     writer = EventNoticeWriter(board=board, conversations=sessions.conversation_store)
-    notice = json.loads(writer.write(item) or "{}")
+    notice = _routing_notice(writer.write(item))
 
     entries = {entry["id"]: entry for cluster in notice["clusters"] for entry in cluster["events"]}
     assert entries[direct]["followed_by"] == [
@@ -1238,4 +1243,4 @@ async def test_a_waiting_event_reaches_the_broker_as_a_notice(
 
     [(session_id, text)] = sent
     assert session_id == await _broker(sessions)
-    assert [entry["id"] for entry in json.loads(text)["clusters"][0]["events"]] == [event_id]
+    assert [entry["id"] for entry in _routing_notice(text)["clusters"][0]["events"]] == [event_id]
