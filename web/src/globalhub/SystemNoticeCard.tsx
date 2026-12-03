@@ -79,7 +79,7 @@ export function SystemNoticeCard() {
             <>
               {notice.body && (
                 <div className="text-ui break-words">
-                  <BoardMarkdown>{notice.body}</BoardMarkdown>
+                  <BoardMarkdown openSessionsInChat>{notice.body}</BoardMarkdown>
                 </div>
               )}
               {notice.actions.map((action) => (

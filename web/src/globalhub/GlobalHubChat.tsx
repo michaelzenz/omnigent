@@ -14,7 +14,7 @@ export interface ChatTarget {
   sessionId: string;
   /** Shown until the session loads. */
   title: string;
-  kind: "Manager" | "Worker";
+  kind: "Manager" | "Worker" | "Session";
   /** The task the chat is about; each message then starts with ``taskid: <id>``. */
   taskId?: string;
 }

@@ -207,7 +207,7 @@ export const TaskCard = memo(function TaskCard({
             </h3>
             {task.description ? (
               <div className="text-ui break-words" data-board-search-text>
-                <BoardMarkdown>{task.description}</BoardMarkdown>
+                <BoardMarkdown openSessionsInChat>{task.description}</BoardMarkdown>
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">No overview yet.</p>
@@ -239,7 +239,11 @@ export const TaskCard = memo(function TaskCard({
 });
 
 function clearsUpdateFlag(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest("[data-clears-update-flag]") !== null;
+  return (
+    target instanceof Element &&
+    target.closest("[data-clears-update-flag]") !== null &&
+    target.closest("[data-keeps-update-flag]") === null
+  );
 }
 
 /** Cancels the board's mark of a move, if the move has not landed yet, and forgets it. */

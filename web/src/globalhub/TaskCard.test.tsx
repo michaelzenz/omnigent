@@ -116,6 +116,7 @@ describe("TaskCard", () => {
     const box = await screen.findByTestId("task-card-note-box-t1");
     expect(await within(box).findByText("Bob")).toBeInTheDocument();
     fireEvent.pointerDown(document.body);
+    fireEvent.click(document.body);
     await waitFor(() => expect(screen.queryByTestId("task-card-note-box-t1")).toBeNull());
     fireEvent.click(screen.getByTestId("task-card-note-t1"));
     expect(await screen.findByText("Bob")).toBeInTheDocument();
@@ -128,17 +129,26 @@ describe("TaskCard", () => {
     expect(screen.getByText("Has update")).toBeInTheDocument();
   });
 
-  it("opens a worker's session from its activity line in the app", async () => {
+  it("opens a worker's session from its activity line in the chat panel, and keeps Has update", async () => {
     renderCard(
       agentTask("t1", {
+        has_update: true,
         description: "**Recent Activities**\n- [Retry fix](/c/s-w1) Fixing S3 retry flakiness",
+        workers: [taskWorker("w1")],
       }),
     );
 
     const pill = await screen.findByRole("link", { name: "Retry fix" });
+    fireEvent.click(pill);
+
     expect(pill).toHaveAttribute("href", "/c/s-w1");
-    expect(pill).not.toHaveAttribute("target");
     expect(pill.closest("li")).toHaveTextContent("Retry fix Fixing S3 retry flakiness");
+    expect(screen.getByRole("button", { name: "Chat with Session w1" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.getByText("Has update")).toBeInTheDocument();
   });
 
   it("marks the title when a search finds the task by the meaning of its title", () => {

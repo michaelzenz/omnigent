@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
+import { ChatButton, type ChatTarget, GlobalHubChatProvider } from "./GlobalHubChat";
 import { SystemNoticeCard } from "./SystemNoticeCard";
 import type * as NoticeBridgeModule from "./noticeBridge";
 import type { SystemNotice } from "@/hooks/useGlobalHubNotice";
@@ -53,12 +54,15 @@ function serveNotice(
   });
 }
 
-function renderCard(): void {
+function renderCard(chatProbe?: ChatTarget): void {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <SystemNoticeCard />
+        <GlobalHubChatProvider>
+          <SystemNoticeCard />
+          {chatProbe && <ChatButton target={chatProbe} label={`Chat with ${chatProbe.title}`} />}
+        </GlobalHubChatProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -103,18 +107,23 @@ describe("SystemNoticeCard", () => {
     expect(localStorage.getItem(globalHubStorageKey("seen-notice-id") ?? "")).toBe("n1");
   });
 
-  it("opens a session link in the body in the app, and another link in a new tab", async () => {
+  it("opens a session link in the body in the chat panel, and another link in a new tab", async () => {
     serveNotice(
       systemNotice("n1", {
         body: "Delete [Old run](/c/s-old). See [docs](https://example.com/d).",
       }),
     );
 
-    renderCard();
+    renderCard({ sessionId: "s-old", title: "Old run", kind: "Session" });
 
     const session = await screen.findByRole("link", { name: "Old run" });
+    fireEvent.click(session);
+
     expect(session).toHaveAttribute("href", "/c/s-old");
-    expect(session).not.toHaveAttribute("target");
+    expect(screen.getByRole("button", { name: "Chat with Old run" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(screen.getByRole("link", { name: "docs" })).toHaveAttribute("target", "_blank");
   });
 
