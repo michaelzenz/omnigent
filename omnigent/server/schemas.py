@@ -7132,6 +7132,16 @@ class AgentTaskWorkerList(BaseModel):
     data: list[AgentTaskWorkerResponse]
 
 
+class AgentTaskWorkerDeletedResponse(BaseModel):
+    """A worker removed from one of the caller's tasks; its session stays."""
+
+    object: Literal["agent.task.worker"] = "agent.task.worker"
+    id: str
+    task_id: str
+    session_id: str
+    deleted: Literal[True] = True
+
+
 _AgentTaskWorkerHost = Annotated[str, Field(max_length=128), AfterValidator(_strip_required_text)]
 _AgentTaskWorkerWorkspace = Annotated[
     str, Field(max_length=4096), AfterValidator(_strip_required_text)

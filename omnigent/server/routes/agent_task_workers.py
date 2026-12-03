@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy.exc import IntegrityError
 
 from omnigent.agent_tasks.board_stores import BoardStores
-from omnigent.agent_tasks.worker_subscriptions import follow_workers
+from omnigent.agent_tasks.worker_subscriptions import follow_workers, unfollow_workers
 from omnigent.entities import Task, Worker
 from omnigent.errors import ErrorCode, OmnigentError
 from omnigent.server.agent_queue_dispatcher import WORKER_MESSAGE_KIND
@@ -21,6 +21,7 @@ from omnigent.server.routes._origin import require_trusted_origin
 from omnigent.server.schemas import (
     AdoptAgentTaskSessionRequest,
     AgentTaskSessionAdoption,
+    AgentTaskWorkerDeletedResponse,
     AgentTaskWorkerList,
     AgentTaskWorkerMessageQueued,
     AgentTaskWorkerMessageRequest,
@@ -174,7 +175,48 @@ def create_agent_task_workers_router(
         found = await asyncio.to_thread(workers.list_for_tasks, [task_id], owner_user_id=user_id)
         return AgentTaskWorkerList(data=[worker_response(worker) for worker in found])
 
+    @router.delete("/task-workers/{worker_id}", response_model=AgentTaskWorkerDeletedResponse)
+    async def delete_worker(request: Request, worker_id: str) -> AgentTaskWorkerDeletedResponse:
+        """Take a session off one of the caller's tasks; the session itself stays.
+
+        The task's manager stops following the session, unless the session also
+        works on another live task of that manager.
+        """
+        user_id = require_user(request, auth_provider)
+        worker = await asyncio.to_thread(remove_worker, board, worker_id, owner_user_id=user_id)
+        if worker is None:
+            raise OmnigentError("worker not found", code=ErrorCode.NOT_FOUND)
+        return AgentTaskWorkerDeletedResponse(
+            id=worker.id, task_id=worker.task_id, session_id=worker.session_id
+        )
+
     return router
+
+
+def remove_worker(
+    board: BoardStores, worker_id: str, *, owner_user_id: str | None
+) -> Worker | None:
+    """
+    Remove a worker from its task, and unfollow its session for the task's manager. Blocking.
+
+    :param board: Holds the tasks, the workers, the managers and their subscriptions.
+    :param worker_id: The worker to remove.
+    :param owner_user_id: The task's owner, or ``None`` in single-user mode.
+    :returns: The removed worker, or ``None`` when the owner has no such worker.
+    """
+    worker = board.workers.get(worker_id, owner_user_id=owner_user_id)
+    if worker is None or not board.workers.delete(worker_id, owner_user_id=owner_user_id):
+        return None
+    task = board.tasks.get(worker.task_id, owner_user_id=owner_user_id)
+    if task is not None:
+        unfollow_workers(
+            board,
+            task,
+            owner_user_id=owner_user_id,
+            manager_id=task.manager_id,
+            session_ids=[worker.session_id],
+        )
+    return worker
 
 
 def adopt_worker(

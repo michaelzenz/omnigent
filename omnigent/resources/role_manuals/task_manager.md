@@ -260,6 +260,17 @@ The worker roster (`GET /v1/agent-tasks/<task_id>/workers`) returns the current
 again only updates the existing lane, never creates a second one. The
 session's id is in the event's payload (`session_id`), not the event id.
 
+**Remove a worker that does not belong.** When a session works on another
+task, remove its lane from this task with the worker id from the roster:
+
+```
+pmv2_api(method="DELETE", path="/v1/task-workers/<worker_id>")
+```
+
+The session itself stays, also on its other tasks. You stop following it,
+unless it works on another of your tasks. Adopt it into the right task first
+when it is not a worker there yet.
+
 **Step 2c — harvest artifacts as task assets (turn-finished events).**
 When the transcript shows the session created an online artifact — a
 design doc, notebook, dashboard, PR, or any other linkable output —

@@ -66,7 +66,12 @@ def follow_workers(
 
 
 def unfollow_workers(
-    board: BoardStores, task: Task, *, owner_user_id: str | None, manager_id: str | None
+    board: BoardStores,
+    task: Task,
+    *,
+    owner_user_id: str | None,
+    manager_id: str | None,
+    session_ids: Collection[str] | None = None,
 ) -> None:
     """
     Unsubscribe a manager from the task's worker sessions.
@@ -78,14 +83,20 @@ def unfollow_workers(
     :param task: The task.
     :param owner_user_id: The task's owner, or ``None`` in single-user mode.
     :param manager_id: The manager that stops following the task's workers.
+    :param session_ids: Only these sessions, e.g. of a worker just removed from
+        the task; every worker of the task when ``None``.
     """
     manager_session_id = _manager_session_id(board, manager_id, owner_user_id)
     if manager_session_id is None or manager_id is None:
         return
-    worker_sessions = {
-        worker.session_id
-        for worker in board.workers.list_for_tasks([task.id], owner_user_id=owner_user_id)
-    }
+    worker_sessions = (
+        set(session_ids)
+        if session_ids is not None
+        else {
+            worker.session_id
+            for worker in board.workers.list_for_tasks([task.id], owner_user_id=owner_user_id)
+        }
+    )
     if not worker_sessions:
         return
     other_tasks = [

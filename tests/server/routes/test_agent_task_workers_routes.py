@@ -227,6 +227,40 @@ async def test_a_session_has_one_worker_per_task_and_adopting_again_retitles_it(
     ] == [(SESSION_EVENT_SOURCE, session_id, "Worker on the task S3 retries")]
 
 
+async def test_removing_a_worker_keeps_its_session_and_unfollows_it_off_other_tasks(
+    auth_client: httpx.AsyncClient, db_uri: str
+) -> None:
+    manager_session = uuid.uuid4().hex
+    manager_id = _manager(db_uri, manager_session)
+    task_id = _task(db_uri, "S3 retries", manager_id=manager_id)
+    other_task_id = _task(db_uri, "Dashboards", manager_id=manager_id)
+    stray, shared = _session(db_uri), _session(db_uri)
+    stray_worker = (await _adopt(auth_client, stray, task_id)).json()["worker_id"]
+    shared_worker = (await _adopt(auth_client, shared, task_id)).json()["worker_id"]
+    await _adopt(auth_client, shared, other_task_id)
+
+    by_bob = await auth_client.delete(f"/v1/task-workers/{stray_worker}", headers=BOB)
+    removed = await auth_client.delete(f"/v1/task-workers/{stray_worker}", headers=ALICE)
+    await auth_client.delete(f"/v1/task-workers/{shared_worker}", headers=ALICE)
+    again = await auth_client.delete(f"/v1/task-workers/{stray_worker}", headers=ALICE)
+    roster = await auth_client.get(f"/v1/agent-tasks/{task_id}/workers", headers=ALICE)
+
+    assert (by_bob.status_code, removed.status_code, again.status_code) == (404, 200, 404)
+    assert removed.json() == {
+        "object": "agent.task.worker",
+        "id": stray_worker,
+        "task_id": task_id,
+        "session_id": stray,
+        "deleted": True,
+    }
+    assert roster.json()["data"] == []
+    assert SqlAlchemyConversationStore(db_uri).get_conversation(stray) is not None
+    followed = SqlAlchemySubscriptionStore(db_uri).list_for_session(
+        manager_session, owner_user_id=ALICE_ID
+    )
+    assert [subscription.source_key for subscription in followed] == [shared]
+
+
 async def test_adoption_and_rosters_need_the_callers_own_task_and_session(
     auth_client: httpx.AsyncClient, db_uri: str
 ) -> None:

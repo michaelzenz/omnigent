@@ -2838,6 +2838,42 @@
         "title": "AgentTaskWatcherProblemSource",
         "type": "object"
       },
+      "AgentTaskWorkerDeletedResponse": {
+        "description": "A worker removed from one of the caller's tasks; its session stays.",
+        "properties": {
+          "deleted": {
+            "const": true,
+            "default": true,
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "object": {
+            "const": "agent.task.worker",
+            "default": "agent.task.worker",
+            "title": "Object",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "session_id"
+        ],
+        "title": "AgentTaskWorkerDeletedResponse",
+        "type": "object"
+      },
       "AgentTaskWorkerList": {
         "description": "The workers on one of the caller's tasks, in the order they were attached.",
         "properties": {
@@ -38285,6 +38321,49 @@
           }
         },
         "summary": "Dismiss Event",
+        "tags": [
+          "agent-tasks"
+        ]
+      }
+    },
+    "/v1/task-workers/{worker_id}": {
+      "delete": {
+        "description": "Take a session off one of the caller's tasks; the session itself stays.\n\nThe task's manager stops following the session, unless the session also\nworks on another live task of that manager.",
+        "operationId": "delete_worker_v1_task_workers__worker_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "worker_id",
+            "required": true,
+            "schema": {
+              "title": "Worker Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTaskWorkerDeletedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Worker",
         "tags": [
           "agent-tasks"
         ]
