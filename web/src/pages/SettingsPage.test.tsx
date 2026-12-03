@@ -568,17 +568,17 @@ describe("SettingsPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("switches the button at the top of a chat to previous-turn mode", async () => {
+  it("starts the button at the top of a chat in previous-turn mode, and switches it to the first message", async () => {
     renderPage("/settings/general");
     const toggle = await screen.findByTestId("jump-to-previous-turn-toggle");
     expect(screen.getByTestId("settings-group-chat-navigation")).toContainElement(toggle);
     expect(toggle).toHaveAccessibleName("Jump to the previous turn");
-    expect(toggle).not.toBeChecked();
+    expect(toggle).toBeChecked();
 
     fireEvent.click(toggle);
 
-    expect(toggle).toBeChecked();
-    expect(localStorage.getItem(CHAT_TOP_BUTTON_STORAGE_KEY)).toBe("jump-to-previous-message");
+    expect(toggle).not.toBeChecked();
+    expect(localStorage.getItem(CHAT_TOP_BUTTON_STORAGE_KEY)).toBe("jump-to-top");
   });
 
   it("renders session auto-rename enabled by default", async () => {

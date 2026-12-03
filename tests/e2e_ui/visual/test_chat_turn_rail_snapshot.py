@@ -215,7 +215,10 @@ def test_chat_turn_rail_matches_baseline(
     # caret. The left rail's tick preview needs no such handling — it's hover-only
     # and Playwright fires no hover at rest.
     page.add_style_tag(
-        content='[aria-label="Jump to the first message"] { display: none !important; }'
+        content=(
+            '[aria-label="Jump to the first message"], '
+            '[aria-label="Jump to the previous turn"] { display: none !important; }'
+        )
     )
 
     # The open session's sidebar row comes from its own fetch; capture it settled.

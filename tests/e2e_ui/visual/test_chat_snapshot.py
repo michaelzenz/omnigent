@@ -252,7 +252,10 @@ def test_chat_conversation_matches_baseline(
     # Force it out the same way settle kills the caret, so the resting state is
     # deterministic regardless of when the scroll settles.
     page.add_style_tag(
-        content='[aria-label="Jump to the first message"] { display: none !important; }'
+        content=(
+            '[aria-label="Jump to the first message"], '
+            '[aria-label="Jump to the previous turn"] { display: none !important; }'
+        )
     )
 
     # The open session's sidebar row comes from its own fetch; capture it settled.

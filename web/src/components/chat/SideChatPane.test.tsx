@@ -19,6 +19,7 @@ import type { ComposerMicButtonProps } from "@/components/ComposerMicButton";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeAlwaysSteer } from "@/lib/alwaysSteerPreferences";
+import { writeChatTopButtonMode } from "@/lib/chatTopButtonPreferences";
 import { writeSubmitWithModEnter } from "@/lib/composerSendShortcutPreferences";
 import * as filesApi from "@/lib/filesApi";
 import { CapabilitiesProvider } from "@/lib/CapabilitiesContext";
@@ -2892,8 +2893,8 @@ describe("history in the board's chat panel", () => {
     status: "completed",
     content: [{ type: "input_text", text: `Question ${id}` }],
   });
-  const jumpPill = () =>
-    document.querySelector<HTMLButtonElement>('button[aria-label="Jump to the first message"]');
+  const jumpPill = (label = "Jump to the previous turn") =>
+    document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
 
   function renderPanelPane(navigatesHistory = true): HTMLElement {
     renderPane(
@@ -2980,9 +2981,10 @@ describe("history in the board's chat panel", () => {
       if (sessionId) conversationRegistry.peek(sessionId)?.setState({ hasMoreHistory: false });
     });
     useChatStore.setState({ hasMoreHistory: true, loadMoreHistory });
+    writeChatTopButtonMode("jump-to-top");
     renderPanelPane();
 
-    fireEvent.click(jumpPill()!);
+    fireEvent.click(jumpPill("Jump to the first message")!);
 
     await waitFor(() =>
       expect(conversationRegistry.peek(childId)?.getState().hasMoreHistory).toBe(false),

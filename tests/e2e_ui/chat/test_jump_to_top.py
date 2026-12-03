@@ -21,6 +21,7 @@ _ASSISTANT = '[data-testid="message-bubble"][data-role="assistant"]'
 _USER = '[data-testid="message-bubble"][data-role="user"]'
 _WORKING = '[data-testid="working-indicator"]'
 _PILL = "button[aria-label='Jump to the first message']"
+_JUMP_TO_FIRST_MESSAGE_SETTING = "localStorage.setItem('omnigent:chat-top-button', 'jump-to-top')"
 
 # A short viewport so a handful of short turns overflow the conversation
 # deterministically — see module docstring.
@@ -73,6 +74,7 @@ def test_jump_to_top_returns_to_first_message(
     seeded_session: tuple[str, str],
 ) -> None:
     base_url, session_id = seeded_session
+    page.add_init_script(_JUMP_TO_FIRST_MESSAGE_SETTING)
     page.goto(f"{base_url}/c/{session_id}")
     page.set_viewport_size(_VIEWPORT)
 
@@ -111,6 +113,7 @@ def test_jump_to_top_reveals_on_scroll_up_then_auto_hides(
 ) -> None:
     """Scrolling up surfaces the pill (no hover needed); pausing fades it out."""
     base_url, session_id = seeded_session
+    page.add_init_script(_JUMP_TO_FIRST_MESSAGE_SETTING)
     page.goto(f"{base_url}/c/{session_id}")
     page.set_viewport_size(_VIEWPORT)
 
