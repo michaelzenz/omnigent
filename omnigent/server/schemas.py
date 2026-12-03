@@ -7317,6 +7317,20 @@ class RouteAgentTaskEventsToTaskRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class RouteAgentTaskEventsToTasksRequest(BaseModel):
+    """Route events that wait for the broker to several of the caller's tasks.
+
+    One task takes each event, and each other task gets a copy of it. Each event
+    and copy goes to the session of its task's manager and records the task.
+    The managers do not follow their sources.
+    """
+
+    event_ids: list[str] = Field(..., min_length=1, max_length=100)
+    task_ids: list[str] = Field(..., min_length=1, max_length=20)
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class RouteAgentTaskEventsToFollowerRequest(BaseModel):
     """Route events that wait for the broker to a session that follows their sources.
 

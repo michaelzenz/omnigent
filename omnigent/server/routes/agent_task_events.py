@@ -10,7 +10,7 @@ from typing import cast
 from fastapi import APIRouter, Request
 
 from omnigent.agent_tasks.board_stores import BoardStores
-from omnigent.entities import LIVE_TASK_STATES, SESSION_EVENT_SOURCE, EventTag, TaskEvent
+from omnigent.entities import LIVE_TASK_STATES, SESSION_EVENT_SOURCE, EventTag, Task, TaskEvent
 from omnigent.errors import ErrorCode, OmnigentError
 from omnigent.server.auth import AuthProvider
 from omnigent.server.routes._auth_helpers import require_user
@@ -26,6 +26,7 @@ from omnigent.server.schemas import (
     RouteAgentTaskEventsRequest,
     RouteAgentTaskEventsToFollowerRequest,
     RouteAgentTaskEventsToTaskRequest,
+    RouteAgentTaskEventsToTasksRequest,
 )
 from omnigent.stores import ConversationStore
 from omnigent.stores.subscription_store import (
@@ -39,6 +40,7 @@ from omnigent.util.uuid import normalize_uuid
 
 # Session events come only from the server's own session hooks.
 _SESSION_EVENT_PREFIX = "session."
+_COPY_OF_TAG_TYPE = "copy_of"
 
 
 def create_agent_task_events_router(
@@ -177,13 +179,7 @@ def create_agent_task_events_router(
             raise OmnigentError("task events changed while routing", code=ErrorCode.CONFLICT)
         return routed
 
-    def route_to_manager(
-        event_ids: list[str],
-        *,
-        owner_user_id: str | None,
-        manager_id: str,
-        task_id: str | None = None,
-    ) -> list[TaskEvent]:
+    def manager_session(manager_id: str, *, owner_user_id: str | None) -> str:
         manager = managers.get(manager_id, owner_user_id=owner_user_id)
         if manager is None:
             raise OmnigentError("manager not found", code=ErrorCode.NOT_FOUND)
@@ -197,9 +193,109 @@ def create_agent_task_events_router(
                     "the manager's session is gone; route to another manager",
                     code=ErrorCode.CONFLICT,
                 )
+        return session_id
+
+    def task_manager_session(task_id: str, *, owner_user_id: str | None) -> tuple[Task, str]:
+        task = board.tasks.get(task_id, owner_user_id=owner_user_id)
+        if task is None:
+            raise OmnigentError("task not found", code=ErrorCode.NOT_FOUND)
+        if task.state not in LIVE_TASK_STATES:
+            raise OmnigentError(
+                "the task is archived; route to a manager", code=ErrorCode.CONFLICT
+            )
+        if task.manager_id is None:
+            raise OmnigentError(
+                "the task has no manager; route to a manager", code=ErrorCode.CONFLICT
+            )
+        return task, manager_session(task.manager_id, owner_user_id=owner_user_id)
+
+    def route_to_manager(
+        event_ids: list[str], *, owner_user_id: str | None, manager_id: str
+    ) -> list[TaskEvent]:
         return route_waiting_events(
-            event_ids, owner_user_id=owner_user_id, session_id=session_id, task_id=task_id
+            event_ids,
+            owner_user_id=owner_user_id,
+            session_id=manager_session(manager_id, owner_user_id=owner_user_id),
         )
+
+    def home_task(
+        event_id: str, targets: list[tuple[Task, str]], *, owner_user_id: str | None
+    ) -> str:
+        event = events.get(event_id, owner_user_id=owner_user_id)
+        if event is None:
+            raise OmnigentError(f"task event {event_id} not found", code=ErrorCode.NOT_FOUND)
+        if event.state == "unrouted":
+            return targets[0][0].id
+        for task, session_id in targets:
+            if event.state == "routed" and (event.target_session_id, event.task_id) == (
+                session_id,
+                task.id,
+            ):
+                return task.id
+        raise OmnigentError(
+            f"task event {event_id} is {event.state}, not waiting for the broker",
+            code=ErrorCode.CONFLICT,
+        )
+
+    def copy_to(
+        event: TaskEvent, task: Task, session_id: str, *, owner_user_id: str | None
+    ) -> TaskEvent:
+        mark = EventTag(tag_type=_COPY_OF_TAG_TYPE, tag=event.id)
+        for earlier in events.list(
+            owner_user_id=owner_user_id,
+            target_session_id=session_id,
+            event_type=event.event_type,
+            source_key=event.source_key,
+        ):
+            if earlier.task_id == task.id and mark in earlier.tags:
+                return earlier
+        return events.create(
+            uuid.uuid4().hex,
+            owner_user_id=owner_user_id,
+            event_type=event.event_type,
+            title=event.title,
+            payload=event.payload,
+            source=event.source,
+            source_key=event.source_key,
+            source_offset=event.source_offset,
+            source_session_id=event.source_session_id,
+            tags=[mark],
+            task_id=task.id,
+            target_session_id=session_id,
+        )
+
+    def route_to_tasks(
+        event_ids: list[str], *, owner_user_id: str | None, task_ids: list[str]
+    ) -> list[TaskEvent]:
+        targets = [
+            task_manager_session(task_id, owner_user_id=owner_user_id)
+            for task_id in dict.fromkeys(task_ids)
+        ]
+        sessions = {task.id: session_id for task, session_id in targets}
+        by_home: dict[str, list[str]] = {}
+        for event_id in event_ids:
+            home = home_task(event_id, targets, owner_user_id=owner_user_id)
+            by_home.setdefault(home, []).append(event_id)
+        taken = {
+            event.id: event
+            for home, home_event_ids in by_home.items()
+            for event in route_waiting_events(
+                home_event_ids,
+                owner_user_id=owner_user_id,
+                session_id=sessions[home],
+                task_id=home,
+            )
+        }
+        routed: list[TaskEvent] = []
+        for event_id in dict.fromkeys(event_ids):
+            event = taken[event_id]
+            routed.append(event)
+            routed.extend(
+                copy_to(event, task, session_id, owner_user_id=owner_user_id)
+                for task, session_id in targets
+                if task.id != event.task_id
+            )
+        return routed
 
     @router.post("/task-events/batch-route-manager", response_model=AgentTaskEventList)
     async def route_events_to_manager(
@@ -232,27 +328,30 @@ def create_agent_task_events_router(
         events' sources.
         """
         user_id = require_user(request, auth_provider)
+        routed = await asyncio.to_thread(
+            route_to_tasks, body.event_ids, owner_user_id=user_id, task_ids=[body.task_id]
+        )
+        return AgentTaskEventList(data=[task_event_response(event) for event in routed])
 
-        def route() -> list[TaskEvent]:
-            task = board.tasks.get(body.task_id, owner_user_id=user_id)
-            if task is None:
-                raise OmnigentError("task not found", code=ErrorCode.NOT_FOUND)
-            if task.state not in LIVE_TASK_STATES:
-                raise OmnigentError(
-                    "the task is archived; route to a manager", code=ErrorCode.CONFLICT
-                )
-            if task.manager_id is None:
-                raise OmnigentError(
-                    "the task has no manager; route to a manager", code=ErrorCode.CONFLICT
-                )
-            return route_to_manager(
-                body.event_ids,
-                owner_user_id=user_id,
-                manager_id=task.manager_id,
-                task_id=task.id,
-            )
+    @router.post("/task-events/batch-route-tasks", response_model=AgentTaskEventList)
+    async def route_events_to_tasks(
+        request: Request, body: RouteAgentTaskEventsToTasksRequest
+    ) -> AgentTaskEventList:
+        """Route events that wait for the broker to the managers of several of the caller's tasks.
 
-        routed = await asyncio.to_thread(route)
+        The first task takes each event, and each other task gets a copy of it.
+        Each event and copy records its task, and the manager's notice names
+        it. The response lists each event, then its copies. The route checks
+        every task and event before it routes any. An event already routed to
+        one of the tasks stays there, and a task that has its copy of an event
+        gets no second copy, so a retry is safe. An archived task, or a task
+        without a manager, takes no events. The managers do not follow the
+        events' sources.
+        """
+        user_id = require_user(request, auth_provider)
+        routed = await asyncio.to_thread(
+            route_to_tasks, body.event_ids, owner_user_id=user_id, task_ids=body.task_ids
+        )
         return AgentTaskEventList(data=[task_event_response(event) for event in routed])
 
     @router.post("/task-events/batch-route-follower", response_model=AgentTaskEventList)

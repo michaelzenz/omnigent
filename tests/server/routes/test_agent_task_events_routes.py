@@ -337,6 +337,49 @@ async def test_the_broker_routes_waiting_events_straight_to_a_session_that_follo
     assert still_waiting.state == "unrouted"
 
 
+async def test_the_broker_routes_a_waiting_event_to_several_tasks_with_a_copy_for_each_other_task(
+    auth_client: httpx.AsyncClient, db_uri: str
+) -> None:
+    sessions = [_session(db_uri) for _ in range(2)]
+    first_task, second_task = (
+        _task(db_uri, manager_id=_manager(db_uri, session_id=session_id))
+        for session_id in sessions
+    )
+    unmanaged_task = _task(db_uri)
+    rollout = await _create(
+        auth_client, "Rollout done and verified", payload={"text": "This week's rollout is done"}
+    )
+
+    async def route(task_ids: list[str], headers: dict[str, str] = ALICE) -> httpx.Response:
+        return await auth_client.post(
+            f"{ROUTE}/batch-route-tasks",
+            json={"event_ids": [rollout["id"]], "task_ids": task_ids},
+            headers=headers,
+        )
+
+    refused = [
+        (await route([first_task, unmanaged_task])).status_code,
+        (await route([first_task, uuid.uuid4().hex])).status_code,
+        (await route([first_task, second_task], headers=BOB)).status_code,
+    ]
+    routed = (await route([first_task, second_task])).json()["data"]
+    retried = (await route([second_task, first_task])).json()["data"]
+
+    assert refused == [409, 404, 404]
+    assert [(event["target_session_id"], event["task_id"]) for event in routed] == [
+        (sessions[0], first_task),
+        (sessions[1], second_task),
+    ]
+    assert routed[0]["id"] == rollout["id"]
+    assert (routed[1]["title"], routed[1]["payload"], routed[1]["state"]) == (
+        "Rollout done and verified",
+        {"text": "This week's rollout is done"},
+        "routed",
+    )
+    assert [event["id"] for event in retried] == [event["id"] for event in routed]
+    assert len(SqlAlchemyTaskEventStore(db_uri).list(owner_user_id=ALICE_ID)) == 2
+
+
 async def test_dismiss_settles_only_the_callers_events_and_repeats_safely(
     auth_client: httpx.AsyncClient,
 ) -> None:

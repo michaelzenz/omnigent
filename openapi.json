@@ -11833,6 +11833,36 @@
         "title": "RouteAgentTaskEventsToTaskRequest",
         "type": "object"
       },
+      "RouteAgentTaskEventsToTasksRequest": {
+        "additionalProperties": false,
+        "description": "Route events that wait for the broker to several of the caller's tasks.\n\nOne task takes each event, and each other task gets a copy of it. Each event\nand copy goes to the session of its task's manager and records the task.\nThe managers do not follow their sources.",
+        "properties": {
+          "event_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Event Ids",
+            "type": "array"
+          },
+          "task_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Task Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "event_ids",
+          "task_ids"
+        ],
+        "title": "RouteAgentTaskEventsToTasksRequest",
+        "type": "object"
+      },
       "RoutingDecisionData": {
         "description": "Data payload for an intelligent model-router decision item.\n\nEmitted by the server-side smart routing path at the START of an\nadvised turn and persisted\nas a display-only transcript item so the model the router chose shows\nin the conversation flow the moment the turn begins. Listed in\n`NON_CONTENT_ITEM_TYPES` so the agent loop's history filter\nskips it \u2014 the brain never sees (or answers) its own router note. The\nrunner's harness-input builder also drops every non\nmessage/function_call type, a second guarantee it stays out of the\nmodel's context.",
         "properties": {
@@ -38250,6 +38280,48 @@
           }
         },
         "summary": "Route Events To Task",
+        "tags": [
+          "agent-tasks"
+        ]
+      }
+    },
+    "/v1/task-events/batch-route-tasks": {
+      "post": {
+        "description": "Route events that wait for the broker to the managers of several of the caller's tasks.\n\nThe first task takes each event, and each other task gets a copy of it.\nEach event and copy records its task, and the manager's notice names\nit. The response lists each event, then its copies. The route checks\nevery task and event before it routes any. An event already routed to\none of the tasks stays there, and a task that has its copy of an event\ngets no second copy, so a retry is safe. An archived task, or a task\nwithout a manager, takes no events. The managers do not follow the\nevents' sources.",
+        "operationId": "route_events_to_tasks_v1_task_events_batch_route_tasks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteAgentTaskEventsToTasksRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTaskEventList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Route Events To Tasks",
         "tags": [
           "agent-tasks"
         ]
