@@ -2882,3 +2882,111 @@ it.each([false, true])(
     }
   },
 );
+
+describe("history in the board's chat panel", () => {
+  const userItem = (id: string): Parameters<typeof itemsToBlocks>[0][number] => ({
+    id,
+    response_id: `turn_${id}`,
+    type: "message",
+    role: "user",
+    status: "completed",
+    content: [{ type: "input_text", text: `Question ${id}` }],
+  });
+  const jumpPill = () =>
+    document.querySelector<HTMLButtonElement>('button[aria-label="Jump to the first message"]');
+
+  function renderPanelPane(navigatesHistory = true): HTMLElement {
+    renderPane(
+      <MemoryRouter>
+        <SideChatPane childId={childId} fullSession readOnly navigatesHistory={navigatesHistory} />
+      </MemoryRouter>,
+    );
+    return screen.getByTestId("side-chat-transcript");
+  }
+
+  function setTranscriptLayout(
+    transcript: HTMLElement,
+    layout: { scrollTop: number; clientHeight: number; scrollHeight: () => number },
+  ): void {
+    Object.defineProperty(transcript, "scrollTop", {
+      configurable: true,
+      get: () => layout.scrollTop,
+      set: (value: number) => {
+        layout.scrollTop = value;
+      },
+    });
+    Object.defineProperty(transcript, "clientHeight", {
+      configurable: true,
+      get: () => layout.clientHeight,
+    });
+    Object.defineProperty(transcript, "scrollHeight", {
+      configurable: true,
+      get: layout.scrollHeight,
+    });
+  }
+
+  beforeEach(() => {
+    conversationRegistry.acquire(childId).setState({
+      sessionStatus: "idle",
+      hasMoreHistory: true,
+      oldestItemId: "first",
+      blocks: itemsToBlocks([userItem("first"), userItem("second")]),
+    });
+  });
+
+  it.each([true, false])(
+    "loads earlier messages near the top and offers the jump only when it navigates history: %s",
+    (navigatesHistory) => {
+      const loadMoreHistory = vi.fn<ChatState["loadMoreHistory"]>().mockResolvedValue(undefined);
+      useChatStore.setState({ loadMoreHistory });
+      const transcript = renderPanelPane(navigatesHistory);
+      const layout = { scrollTop: 4000, clientHeight: 400, scrollHeight: () => 5000 };
+      setTranscriptLayout(transcript, layout);
+
+      fireEvent.scroll(transcript);
+      layout.scrollTop = 1000;
+      fireEvent.scroll(transcript);
+
+      expect(loadMoreHistory.mock.calls).toEqual(navigatesHistory ? [[childId]] : []);
+      expect(jumpPill() !== null).toBe(navigatesHistory);
+    },
+  );
+
+  it("keeps the reader's place when an earlier page lands at the top", () => {
+    useChatStore.setState({
+      loadMoreHistory: vi.fn<ChatState["loadMoreHistory"]>().mockResolvedValue(undefined),
+    });
+    const transcript = renderPanelPane();
+    const layout = {
+      scrollTop: 0,
+      clientHeight: 400,
+      scrollHeight: () => 1000 * transcript.querySelectorAll("[data-user-message-id]").length,
+    };
+    setTranscriptLayout(transcript, layout);
+    fireEvent.scroll(transcript);
+
+    act(() =>
+      conversationRegistry.acquire(childId).setState({
+        oldestItemId: "zero",
+        blocks: itemsToBlocks([userItem("zero"), userItem("first"), userItem("second")]),
+      }),
+    );
+
+    expect(layout.scrollTop).toBe(1000);
+  });
+
+  it("jumps with the history of the panel's session, not of the chat on the page", async () => {
+    const loadMoreHistory = vi.fn<ChatState["loadMoreHistory"]>(async (sessionId) => {
+      if (sessionId) conversationRegistry.peek(sessionId)?.setState({ hasMoreHistory: false });
+    });
+    useChatStore.setState({ hasMoreHistory: true, loadMoreHistory });
+    renderPanelPane();
+
+    fireEvent.click(jumpPill()!);
+
+    await waitFor(() =>
+      expect(conversationRegistry.peek(childId)?.getState().hasMoreHistory).toBe(false),
+    );
+    expect(loadMoreHistory.mock.calls).toEqual([[childId]]);
+  });
+});

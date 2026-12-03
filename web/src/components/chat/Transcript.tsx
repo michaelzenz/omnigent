@@ -63,6 +63,7 @@ import {
   extractUserText,
   isSystemBubble,
   keyboardActiveQuestionId,
+  renderedUserMessageStarts,
   reorderCommittedRequestElicitations,
   shouldShowWorkingIndicator,
   stripGatedSubagentRoutingChips,
@@ -684,19 +685,6 @@ const ROW_GAP_PX = 16;
 const RESTORE_CANCEL_EVENTS = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
 function isElAtBottom(el: HTMLElement): boolean {
   return el.scrollHeight - el.clientHeight - el.scrollTop <= BOTTOM_EPSILON_PX;
-}
-
-function renderedUserMessageStarts(scrollEl: HTMLElement | null): Map<string, number> {
-  const starts = new Map<string, number>();
-  if (!scrollEl) return starts;
-  const offset = scrollEl.scrollTop - scrollEl.getBoundingClientRect().top;
-  for (const message of scrollEl.querySelectorAll<HTMLElement>(
-    '[data-role="user"][data-user-message-id]',
-  )) {
-    const itemId = message.dataset.userMessageId;
-    if (itemId !== undefined) starts.set(itemId, message.getBoundingClientRect().top + offset);
-  }
-  return starts;
 }
 
 /**

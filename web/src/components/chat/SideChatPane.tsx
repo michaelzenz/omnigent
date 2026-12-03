@@ -24,11 +24,17 @@ import {
   liveCandidateAssistantIndex,
 } from "@/lib/renderItems";
 import {
+  type ConversationScroller,
+  type UserTurnStart,
   BubbleView,
+  JumpToTopButton,
   WorkingIndicatorRow,
   bubbleKey,
   computeIsWorking,
   computeIsTurnActive,
+  historyLoadThreshold,
+  isSystemBubble,
+  renderedUserMessageStarts,
   reorderCommittedRequestElicitations,
   shouldShowWorkingIndicator,
   stripGatedSubagentRoutingChips,
@@ -71,6 +77,7 @@ import {
 import { conversationRegistry } from "@/store/conversationRegistry";
 import { QueuedMessagesStrip } from "@/pages/QueuedMessagesStrip";
 import { readAlwaysSteer } from "@/lib/alwaysSteerPreferences";
+import { useChatTopButtonMode } from "@/lib/chatTopButtonPreferences";
 import { readSubmitWithModEnter } from "@/lib/composerSendShortcutPreferences";
 import { shouldQueueSend } from "@/lib/messageQueue";
 import { attachmentAccept, clipboardFiles, validateAttachments } from "@/lib/attachments";
@@ -121,6 +128,7 @@ import {
   useSessionReviewComments,
 } from "@/lib/sessionDrafts";
 import { interrupt } from "@/lib/sessionsApi";
+import { cn } from "@/lib/utils";
 import { ConversationScopeContext } from "@/components/chat/conversationScope";
 
 /** The block field that marks it as copied into a side chat. */
@@ -281,6 +289,7 @@ export function SideChatPane({
   gridComposer,
   queueWhileBusy = false,
   messagePrefix,
+  navigatesHistory = false,
 }: {
   childId: string;
   selectionParentId?: string;
@@ -297,6 +306,8 @@ export function SideChatPane({
   queueWhileBusy?: boolean;
   /** Text put before each ordinary message, such as a task reference; slash commands go as typed. */
   messagePrefix?: string;
+  /** Load older history as the reader scrolls up, and offer the jump to an earlier turn. */
+  navigatesHistory?: boolean;
 }) {
   const pending = isPendingSideChat(childId);
   // A grid cell edits its own composer entry, apart from a sub-agent tab of the same id.
@@ -503,6 +514,66 @@ export function SideChatPane({
     bottomRef.current?.scrollIntoView({ block: "end" });
   }, []);
 
+  const paneRef = useRef<HTMLDivElement>(null);
+  const [historyScroller, setHistoryScroller] = useState<{
+    pane: HTMLDivElement;
+    scroller: ConversationScroller;
+  } | null>(null);
+  useLayoutEffect(() => {
+    const pane = paneRef.current;
+    const el = transcriptRef.current;
+    if (!navigatesHistory || !pane || !el) return;
+    setHistoryScroller({
+      pane,
+      scroller: {
+        el,
+        state: { isAtBottom: false, escapedFromLock: false },
+        stopScroll: () => {
+          followTail.current = false;
+        },
+      },
+    });
+  }, [navigatesHistory]);
+  const chatTopButtonMode = useChatTopButtonMode();
+  const userTurnIds = useMemo(
+    () =>
+      bubbles.flatMap((bubble) =>
+        bubble.kind === "user" && !isSystemBubble(bubble) ? [bubble.itemId] : [],
+      ),
+    [bubbles],
+  );
+  const userTurnIdsRef = useRef(userTurnIds);
+  userTurnIdsRef.current = userTurnIds;
+  const userTurnStarts = useCallback((): UserTurnStart[] => {
+    const starts = renderedUserMessageStarts(transcriptRef.current);
+    return userTurnIdsRef.current.flatMap((itemId) => {
+      const start = starts.get(itemId);
+      return start === undefined ? [] : [{ itemId, start }];
+    });
+  }, []);
+
+  const olderPageScroll = useRef<{ scrollTop: number; scrollHeight: number } | null>(null);
+  useEffect(() => {
+    if (!navigatesHistory) return;
+    let oldestItemId = conversationRegistry.peek(childId)?.getState().oldestItemId;
+    return conversationRegistry.subscribe((changedId) => {
+      if (changedId !== childId) return;
+      const next = conversationRegistry.peek(childId)?.getState().oldestItemId;
+      if (next === oldestItemId) return;
+      oldestItemId = next;
+      const el = transcriptRef.current;
+      if (el) olderPageScroll.current = { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight };
+    });
+  }, [navigatesHistory, childId]);
+  useLayoutEffect(() => {
+    const before = olderPageScroll.current;
+    const el = transcriptRef.current;
+    olderPageScroll.current = null;
+    if (!before || !el || followTail.current) return;
+    const kept = before.scrollTop + el.scrollHeight - before.scrollHeight;
+    if (Math.abs(el.scrollTop - kept) > 1) el.scrollTop = kept;
+  }, [state.oldestItemId]);
+
   const loadFailed = !pending && conversationLoadError !== null && bubbles.length === 0;
   const isEmpty =
     bubbles.length === 0 &&
@@ -547,14 +618,25 @@ export function SideChatPane({
   return (
     <ConversationScopeContext.Provider value={childId}>
       {/* Keys pressed in here belong to the side chat, not the parent's question. */}
-      <div className="side-chat-backdrop flex h-full min-h-0 flex-col" data-side-chat-pane="">
+      <div
+        ref={paneRef}
+        className={cn(
+          "side-chat-backdrop flex h-full min-h-0 flex-col",
+          navigatesHistory && "relative",
+        )}
+        data-side-chat-pane=""
+      >
         {replaceDraftDialog}
         <div
           ref={transcriptRef}
           className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-4"
+          data-testid="side-chat-transcript"
           onScroll={(event) => {
             const node = event.currentTarget;
             followTail.current = node.scrollHeight - node.scrollTop - node.clientHeight < 64;
+            if (navigatesHistory && node.scrollTop < historyLoadThreshold(node)) {
+              void useChatStore.getState().loadMoreHistory(childId);
+            }
           }}
         >
           {fullSession && state.hasMoreHistory && (
@@ -626,6 +708,17 @@ export function SideChatPane({
             </div>
           )}
         </div>
+        {navigatesHistory && historyScroller && (
+          <JumpToTopButton
+            containerEl={historyScroller.pane}
+            scroller={historyScroller.scroller}
+            hasMoreHistory={state.hasMoreHistory}
+            mode={chatTopButtonMode}
+            userTurnStarts={userTurnStarts}
+            sessionId={childId}
+            pillTop="0.5rem"
+          />
+        )}
         {!readOnly && !starting && (
           <SelectionPopup
             containerRef={transcriptRef}

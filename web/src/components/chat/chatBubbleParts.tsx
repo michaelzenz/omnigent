@@ -1766,7 +1766,7 @@ const HISTORY_LOAD_TOP_VIEWPORTS = 2.5;
 /** Floor for very short viewports, where 2.5x would still be a few hundred px. */
 const HISTORY_LOAD_TOP_MIN_PX = 1200;
 
-function historyLoadThreshold(el: HTMLElement): number {
+export function historyLoadThreshold(el: HTMLElement): number {
   return Math.max(HISTORY_LOAD_TOP_MIN_PX, el.clientHeight * HISTORY_LOAD_TOP_VIEWPORTS);
 }
 
@@ -2408,6 +2408,24 @@ export interface UserTurnStart {
   start: number;
 }
 
+export function renderedUserMessageStarts(scrollEl: HTMLElement | null): Map<string, number> {
+  const starts = new Map<string, number>();
+  if (!scrollEl) return starts;
+  const offset = scrollEl.scrollTop - scrollEl.getBoundingClientRect().top;
+  for (const message of scrollEl.querySelectorAll<HTMLElement>(
+    '[data-role="user"][data-user-message-id]',
+  )) {
+    const itemId = message.dataset.userMessageId;
+    if (itemId !== undefined) starts.set(itemId, message.getBoundingClientRect().top + offset);
+  }
+  return starts;
+}
+
+function hasOlderHistory(sessionId: string | undefined): boolean {
+  if (sessionId === undefined) return useChatStore.getState().hasMoreHistory;
+  return conversationRegistry.peek(sessionId)?.getState().hasMoreHistory ?? false;
+}
+
 export function previousTurnIndex(turnStarts: readonly number[], roof: number): number {
   const index = turnStarts.findLastIndex((start) => start <= roof + 1);
   return index > 0 && Math.abs(turnStarts[index]! - roof) <= 1 ? index - 1 : index;
@@ -2466,6 +2484,9 @@ function animateScrollTop(el: HTMLElement, targetTop: () => number): void {
  * @param containerEl - The conversation wrapper; hover/anchor reference.
  * @param scroller - Scroll container + lock controls (ConversationScrollRefBridge).
  * @param hasMoreHistory - Whether older messages exist before the loaded window.
+ * @param sessionId - The session whose older history a jump pages in; the open
+ *   conversation when omitted.
+ * @param pillTop - The pill's offset from the top of `containerEl`.
  */
 export function JumpToTopButton({
   containerEl,
@@ -2473,12 +2494,16 @@ export function JumpToTopButton({
   hasMoreHistory,
   mode = "jump-to-top",
   userTurnStarts,
+  sessionId,
+  pillTop = "calc(50px + var(--omnigent-inset-top))",
 }: {
   containerEl: HTMLElement | null;
   scroller: ConversationScroller | null;
   hasMoreHistory: boolean;
   mode?: ChatTopButtonMode;
   userTurnStarts?: () => UserTurnStart[];
+  sessionId?: string;
+  pillTop?: string;
 }) {
   const [atTop, setAtTop] = useState(true);
   const [hovering, setHovering] = useState(false);
@@ -2561,8 +2586,8 @@ export function JumpToTopButton({
       // commit. The iteration cap is a backstop against a server that never
       // reports done.
       /* oxlint-disable no-await-in-loop */
-      for (let i = 0; i < 1000 && useChatStore.getState().hasMoreHistory; i++) {
-        await useChatStore.getState().loadMoreHistory();
+      for (let i = 0; i < 1000 && hasOlderHistory(sessionId); i++) {
+        await useChatStore.getState().loadMoreHistory(sessionId);
         // Keep the lock released — a prepend that briefly lands us near the
         // bottom can otherwise re-arm it via the library's scroll handler.
         state.isAtBottom = false;
@@ -2582,7 +2607,7 @@ export function JumpToTopButton({
     } finally {
       setJumping(false);
     }
-  }, [scroller]);
+  }, [scroller, sessionId]);
 
   const jumpToPreviousTurn = useCallback(async () => {
     if (!scroller || !userTurnStarts) return;
@@ -2609,10 +2634,10 @@ export function JumpToTopButton({
       /* oxlint-disable no-await-in-loop */
       for (
         let i = 0;
-        i < 1000 && (!target || target.needsOlder) && useChatStore.getState().hasMoreHistory;
+        i < 1000 && (!target || target.needsOlder) && hasOlderHistory(sessionId);
         i++
       ) {
-        await useChatStore.getState().loadMoreHistory();
+        await useChatStore.getState().loadMoreHistory(sessionId);
         state.isAtBottom = false;
         state.escapedFromLock = true;
         await nextFrame();
@@ -2628,7 +2653,7 @@ export function JumpToTopButton({
     } finally {
       setJumping(false);
     }
-  }, [scroller, userTurnStarts]);
+  }, [scroller, sessionId, userTurnStarts]);
 
   const previousTurn = mode === "jump-to-previous-message";
 
@@ -2637,7 +2662,7 @@ export function JumpToTopButton({
       // top 50px centers the pill on the chat-scroll-fade border, just below the
       // h-14 ChatHeader. z-40 > header z-30. On iOS the header/fade shift down by
       // the safe-area inset, so add --omnigent-inset-top (0px off-shell).
-      style={{ top: "calc(50px + var(--omnigent-inset-top))" }}
+      style={{ top: pillTop }}
       className={cn(
         "pointer-events-none absolute inset-x-0 z-40 flex justify-center transition-opacity duration-150 max-md:hidden",
         visible ? "opacity-100" : "opacity-0",
