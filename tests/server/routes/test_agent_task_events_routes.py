@@ -8,6 +8,11 @@ from typing import Any
 import httpx
 
 from omnigent.entities import SESSION_EVENT_SOURCE
+from omnigent.runner.identity import (
+    ORCHESTRATION_SOURCE_HEADER,
+    RUNNER_TUNNEL_TOKEN_HEADER,
+    token_bound_runner_id,
+)
 from omnigent.server.auth import LEVEL_OWNER
 from omnigent.stores.agent_queue_store.sqlalchemy_store import SqlAlchemyAgentQueueStore
 from omnigent.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
@@ -335,6 +340,66 @@ async def test_the_broker_routes_waiting_events_straight_to_a_session_that_follo
     still_waiting = SqlAlchemyTaskEventStore(db_uri).get(unfollowed["id"], owner_user_id=ALICE_ID)
     assert still_waiting is not None
     assert still_waiting.state == "unrouted"
+
+
+async def test_a_manager_gives_the_events_that_it_holds_back_to_the_broker(
+    auth_client: httpx.AsyncClient, db_uri: str
+) -> None:
+    manager_session, other_session = _session(db_uri), _session(db_uri)
+    manager_id = _manager(db_uri, session_id=manager_session)
+    other_manager_id = _manager(db_uri, session_id=other_session)
+    SqlAlchemyConversationStore(db_uri).set_runner_id(
+        other_session, token_bound_runner_id("other-runner")
+    )
+    as_other_manager = {
+        **ALICE,
+        ORCHESTRATION_SOURCE_HEADER: other_session,
+        RUNNER_TUNNEL_TOKEN_HEADER: "other-runner",
+    }
+    task_id = _task(db_uri, manager_id=manager_id)
+    quota_request = await _create(
+        auth_client, "A quota request", source=PULL_REQUEST, source_key=PR
+    )
+    held = quota_request["id"]
+    waiting = (await _create(auth_client, "Channel chatter"))["id"]
+    await auth_client.post(
+        f"{ROUTE}/batch-route-task",
+        json={"event_ids": [held], "task_id": task_id},
+        headers=ALICE,
+    )
+
+    async def give_back(
+        event_ids: list[str], manager: str, headers: dict[str, str] = ALICE
+    ) -> httpx.Response:
+        return await auth_client.post(
+            f"{ROUTE}/batch-return",
+            json={"event_ids": event_ids, "manager_id": manager, "reason": "outside my scope"},
+            headers=headers,
+        )
+
+    refused = [
+        (await give_back([held], other_manager_id)).status_code,
+        (await give_back([held, waiting], manager_id)).status_code,
+        (await give_back([held], manager_id, headers=as_other_manager)).status_code,
+        (await give_back([held], uuid.uuid4().hex)).status_code,
+        (await give_back([held], manager_id, headers=BOB)).status_code,
+    ]
+    returned = await give_back([held], manager_id)
+    retried = await give_back([held], manager_id)
+
+    assert refused == [409, 409, 403, 404, 404]
+    [event] = returned.json()["data"]
+    assert (event["state"], event["target_session_id"], event["task_id"]) == (
+        "unrouted",
+        None,
+        None,
+    )
+    assert [(tag["tag_type"], tag["tag"]) for tag in event["tags"]] == [
+        ("returned_by", manager_id),
+        ("return_reason", "outside my scope"),
+    ]
+    assert retried.status_code == 200
+    assert retried.json()["data"][0]["tags"] == event["tags"]
 
 
 async def test_the_broker_routes_a_waiting_event_to_several_tasks_with_a_copy_for_each_other_task(

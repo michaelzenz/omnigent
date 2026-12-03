@@ -173,7 +173,7 @@ def test_a_managers_turn_context_is_its_record_and_live_roster(db_uri: str) -> N
                 "Host: your GlobalHub host",
                 "Workspace: your GlobalHub workspace",
             ),
-            "Live tasks: 2 (full at 30)",
+            "Live tasks: 2 (full at 50)",
             f"{noted} — S3 retries (active)",
             "  Note: PR 12 in example-org/repo.",
             "  Waits for review.",
@@ -189,7 +189,7 @@ def test_a_managers_turn_context_is_its_record_and_live_roster(db_uri: str) -> N
                 "Host: 3c4b5a69788796a5b4c3d2e1f00f1e2d",
                 "Workspace: /srv/docs",
             ),
-            "Live tasks: 0 (full at 30)",
+            "Live tasks: 0 (full at 50)",
         ]
     )
     # Another user's manager row, and other roles, get no context.

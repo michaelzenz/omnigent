@@ -13,6 +13,7 @@ from omnigent.agent_tasks.board_stores import BoardStores
 from omnigent.entities import LIVE_TASK_STATES, SESSION_EVENT_SOURCE, EventTag, Task, TaskEvent
 from omnigent.errors import ErrorCode, OmnigentError
 from omnigent.server.auth import AuthProvider
+from omnigent.server.routes._agent_task_callers import runner_bound_caller
 from omnigent.server.routes._auth_helpers import require_user
 from omnigent.server.routes.agent_task_workers import adopt_worker
 from omnigent.server.schemas import (
@@ -23,6 +24,7 @@ from omnigent.server.schemas import (
     AgentTaskEventTag,
     AssignAgentTaskEventRequest,
     CreateAgentTaskEventRequest,
+    ReturnAgentTaskEventsRequest,
     RouteAgentTaskEventsRequest,
     RouteAgentTaskEventsToFollowerRequest,
     RouteAgentTaskEventsToTaskRequest,
@@ -353,6 +355,52 @@ def create_agent_task_events_router(
             route_to_tasks, body.event_ids, owner_user_id=user_id, task_ids=body.task_ids
         )
         return AgentTaskEventList(data=[task_event_response(event) for event in routed])
+
+    @router.post("/task-events/batch-return", response_model=AgentTaskEventList)
+    async def return_events_to_broker(
+        request: Request, body: ReturnAgentTaskEventsRequest
+    ) -> AgentTaskEventList:
+        """Give events that one of the caller's managers holds back to the broker.
+
+        A manager gives back an event that it does not take, e.g. new work
+        outside its scope or while it is full. Each event waits for the broker
+        again, with the tags ``returned_by`` (the manager id) and
+        ``return_reason``. Only events routed to the manager's session go back,
+        all or none, and a manager's own session can give back only its own
+        events. Events that the manager gave back already stay as they are, so
+        a retry is safe.
+        """
+        user_id = require_user(request, auth_provider)
+
+        def give_back() -> list[TaskEvent]:
+            manager = managers.get(body.manager_id, owner_user_id=user_id)
+            if manager is None or manager.conversation_id is None:
+                raise OmnigentError("manager not found", code=ErrorCode.NOT_FOUND)
+            caller = (
+                runner_bound_caller(request, conversation_store)
+                if conversation_store is not None
+                else None
+            )
+            if caller is not None and caller.id != manager.conversation_id:
+                raise OmnigentError(
+                    "a manager gives back only its own events", code=ErrorCode.FORBIDDEN
+                )
+            returned = events.return_to_broker(
+                body.event_ids,
+                owner_user_id=user_id,
+                session_id=manager.conversation_id,
+                returned_by=manager.id,
+                reason=body.reason,
+            )
+            if returned is None:
+                raise OmnigentError(
+                    "every event must be one that the manager holds and has not handled",
+                    code=ErrorCode.CONFLICT,
+                )
+            return returned
+
+        returned = await asyncio.to_thread(give_back)
+        return AgentTaskEventList(data=[task_event_response(event) for event in returned])
 
     @router.post("/task-events/batch-route-follower", response_model=AgentTaskEventList)
     async def route_events_to_follower(

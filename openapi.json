@@ -11758,6 +11758,38 @@
         "title": "RetryEvent",
         "type": "object"
       },
+      "ReturnAgentTaskEventsRequest": {
+        "additionalProperties": false,
+        "description": "Give events that one of the caller's managers holds back to the broker.\n\n`reason` says in a few words why the manager does not take them, e.g.\n`\"full\"` or `\"outside my scope: a quota request\"`.",
+        "properties": {
+          "event_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Event Ids",
+            "type": "array"
+          },
+          "manager_id": {
+            "title": "Manager Id",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_ids",
+          "manager_id",
+          "reason"
+        ],
+        "title": "ReturnAgentTaskEventsRequest",
+        "type": "object"
+      },
       "RouteAgentTaskEventsRequest": {
         "additionalProperties": false,
         "description": "Route events that wait for the broker to one of the caller's managers.\n\nThe events go to the manager's session; the manager does not follow their\nsources.",
@@ -38154,6 +38186,48 @@
           }
         },
         "summary": "Create Event",
+        "tags": [
+          "agent-tasks"
+        ]
+      }
+    },
+    "/v1/task-events/batch-return": {
+      "post": {
+        "description": "Give events that one of the caller's managers holds back to the broker.\n\nA manager gives back an event that it does not take, e.g. new work\noutside its scope or while it is full. Each event waits for the broker\nagain, with the tags `returned_by` (the manager id) and\n`return_reason`. Only events routed to the manager's session go back,\nall or none, and a manager's own session can give back only its own\nevents. Events that the manager gave back already stay as they are, so\na retry is safe.",
+        "operationId": "return_events_to_broker_v1_task_events_batch_return_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnAgentTaskEventsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTaskEventList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Return Events To Broker",
         "tags": [
           "agent-tasks"
         ]

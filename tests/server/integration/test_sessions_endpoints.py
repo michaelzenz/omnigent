@@ -444,7 +444,7 @@ async def test_manager_session_message_carries_its_roster_outside_history(
     assert roster.startswith(f"[Task roster]\nManager: Storage\nManager id: {manager.id}\n")
     assert "\nDescription: (none yet)\n" in roster
     assert roster.endswith(
-        f"Live tasks: 1 (full at 30)\n{task.id} — S3 retries (active)\n"
+        f"Live tasks: 1 (full at 50)\n{task.id} — S3 retries (active)\n"
         "  Note: Waits for review in PR 12."
     )
     items = await client.get(f"/v1/sessions/{session['id']}/items")

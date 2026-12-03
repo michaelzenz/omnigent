@@ -61,9 +61,10 @@ Each turn's message ends with a `[Task roster]` section: your manager
 record, `Live tasks: <count>`, then the tasks attached to you right now, one
 per line as `<task_id> — <title> (<state>)`, with the task's internal note
 below the line. Your history does not keep
-the roster: each turn has the current one. With 30 live tasks or more you
+the roster: each turn has the current one. With 50 live tasks or more you
 are full: the broker gives new work to other managers, and events about your
-tasks still reach you.
+tasks still reach you. While you are full, give new work back to the broker
+(Step 1b).
 If you need the full fields, list them:
 
 ```
@@ -161,10 +162,30 @@ batch endpoint: `POST /v1/agent-tasks/batch` with `{"task_ids": [...]}` —
 the description and internal note come back per task.
 - **Decide**: pick the best-fit task, or conclude nothing fits.
 
-**Step 1b — create new task.**
+**Step 1b — create a new task, or give the event back.**
 
-When a routed event belongs to none of your tasks (and no other manager's
-task fits better), open a new one:
+When a routed event belongs to none of your tasks, it is new work. Open a new
+task for it only when the work fits your description and you have fewer than
+50 live tasks (`Live tasks` in the roster). Else give the event back to the
+broker, which finds the right task or manager for it:
+
+```
+pmv2_api(
+  method="POST",
+  path="/v1/task-events/batch-return",
+  body={
+    "event_ids": ["<event id>"],
+    "manager_id": "<your manager id>",
+    "reason": "<a few words, e.g. full, or outside my scope: a quota request>"
+  }
+)
+```
+
+For example, when a worker's session starts work that is unrelated to its
+task, give back that finished turn. Do not also assign, file or dismiss an
+event that you give back.
+
+To open a new task:
 
 ```
 pmv2_api(
@@ -319,7 +340,8 @@ turns come straight to you. For an event about a pull request, ticket or
 thread, stamp its source key as an asset (Step 2c), so the next event about
 it finds the task.
 
-When it belongs to no task, dismiss it (or file it to FYI, below):
+When it is new work that you do not take, give it back (Step 1b). When it
+belongs to no task and is no work, dismiss it (or file it to FYI, below):
 
 ```
 pmv2_api(

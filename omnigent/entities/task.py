@@ -36,7 +36,7 @@ MAX_WATCHER_CURSOR_BYTES = 100
 #: The longest internal note a task keeps; managers read the notes of up to 10 tasks at once.
 MAX_TASK_INTERNAL_NOTE_CHARS = 2_000
 #: A manager with this many live tasks is full, so the broker's manager list leaves it out.
-MANAGER_TASK_CAPACITY = 30
+MANAGER_TASK_CAPACITY = 50
 #: The longest description a manager keeps of the scope it owns.
 MAX_MANAGER_DESCRIPTION_CHARS = 3_000
 

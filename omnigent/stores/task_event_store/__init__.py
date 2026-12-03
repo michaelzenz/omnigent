@@ -13,6 +13,9 @@ from typing import Any
 
 from omnigent.entities import EventTag, TaskEvent
 
+RETURNED_BY_TAG_TYPE = "returned_by"
+RETURN_REASON_TAG_TYPE = "return_reason"
+
 
 class TaskEventStore(ABC):
     """Abstract base for GlobalHub task event persistence."""
@@ -149,6 +152,32 @@ class TaskEventStore(ABC):
         :returns: The events in request order, or ``None``, changing nothing,
             when one is missing, someone else's, or neither unrouted nor
             routed to this session for the same task.
+        """
+
+    @abstractmethod
+    def return_to_broker(
+        self,
+        event_ids: Collection[str],
+        *,
+        owner_user_id: str | None,
+        session_id: str,
+        returned_by: str,
+        reason: str,
+    ) -> builtins.list[TaskEvent] | None:
+        """
+        Give the owner's events back to the broker from the session that holds them, all or none.
+
+        Each event routed to ``session_id`` waits for the broker again: it
+        forgets its task and queue item, and gets the tags ``returned_by`` and
+        ``return_reason``. An event that ``returned_by`` gave back already stays
+        as it is.
+
+        :param session_id: The session that the events are routed to, e.g. a manager's.
+        :param returned_by: Who gives the events back, e.g. a manager id.
+        :param reason: Why, in a few words, e.g. ``"outside my scope"``.
+        :returns: The events in request order, or ``None``, changing nothing,
+            when one is missing, someone else's, or neither routed to the
+            session nor given back by ``returned_by``.
         """
 
     @abstractmethod

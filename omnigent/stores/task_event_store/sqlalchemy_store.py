@@ -24,7 +24,11 @@ from omnigent.db.utils import (
     run_write_transaction,
 )
 from omnigent.entities import EventTag, TaskEvent
-from omnigent.stores.task_event_store import TaskEventStore
+from omnigent.stores.task_event_store import (
+    RETURN_REASON_TAG_TYPE,
+    RETURNED_BY_TAG_TYPE,
+    TaskEventStore,
+)
 from omnigent.util.uuid import normalize_uuid
 
 _UNROUTED = encode_task_event_state("unrouted")
@@ -339,6 +343,53 @@ class SqlAlchemyTaskEventStore(TaskEventStore):
 
         return run_write_transaction(
             self._session_immediate, "route_task_events_to_session", write
+        )
+
+    def return_to_broker(
+        self,
+        event_ids: Collection[str],
+        *,
+        owner_user_id: str | None,
+        session_id: str,
+        returned_by: str,
+        reason: str,
+    ) -> builtins.list[TaskEvent] | None:
+        """Give the owner's events back to the broker from the session that holds them."""
+        wanted = list(
+            dict.fromkeys(normalize_uuid(event_id) or event_id for event_id in event_ids)
+        )
+        holder = normalize_uuid(session_id) or session_id
+        returner = {"tag_type": RETURNED_BY_TAG_TYPE, "tag": returned_by}
+        now = now_epoch()
+
+        def write(session: Session) -> builtins.list[TaskEvent] | None:
+            require_active_account(session, owner_user_id)
+            stmt = select(SqlTaskEvent).where(_owned(owner_user_id), SqlTaskEvent.id.in_(wanted))
+            rows = {row.id: row for row in session.execute(stmt).scalars()}
+            if len(rows) != len(wanted):
+                return None
+            for row in rows.values():
+                held = row.state == _ROUTED and row.target_session_id == holder
+                given_back = row.state == _UNROUTED and returner in json.loads(row.tags)
+                if not held and not given_back:
+                    return None
+            for row in rows.values():
+                if row.state != _ROUTED:
+                    continue
+                tags = json.loads(row.tags)
+                tags += [returner, {"tag_type": RETURN_REASON_TAG_TYPE, "tag": reason}]
+                row.tags = json.dumps(tags)
+                row.state = _UNROUTED
+                row.target_session_id = None
+                row.task_id = None
+                row.queue_item_id = None
+                row.delivery_count = 0
+                row.routed_at = None
+                row.updated_at = now
+            return [_to_entity(rows[event_id]) for event_id in wanted]
+
+        return run_write_transaction(
+            self._session_immediate, "return_task_events_to_broker", write
         )
 
     def dismiss(self, event_id: str, *, owner_user_id: str | None) -> TaskEvent | None:

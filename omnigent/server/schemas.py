@@ -7331,6 +7331,20 @@ class RouteAgentTaskEventsToTasksRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class ReturnAgentTaskEventsRequest(BaseModel):
+    """Give events that one of the caller's managers holds back to the broker.
+
+    ``reason`` says in a few words why the manager does not take them, e.g.
+    ``"full"`` or ``"outside my scope: a quota request"``.
+    """
+
+    event_ids: list[str] = Field(..., min_length=1, max_length=100)
+    manager_id: str
+    reason: str = Field(..., min_length=1, max_length=200)
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class RouteAgentTaskEventsToFollowerRequest(BaseModel):
     """Route events that wait for the broker to a session that follows their sources.
 

@@ -68,6 +68,37 @@ the call fails, e.g. because the follower's session is gone, route the event to
 the follower's task with `batch-route-task`, as in step 1. When no follower
 waits for the event, route it by its topic, as below.
 
+### A session that is on no task
+
+A `session.turn.finished` event of a session that is no task's worker tells
+only the session's title and project, and its source key is the session id,
+which no card holds. Before you search, read what the session works on:
+
+```
+sys_session_get_history(
+  conversation_id="<session_id from the payload>",
+  tail_items=20,
+  content_max_chars=2000
+)
+```
+
+Note the links that the session names, e.g. a pull request, ticket or document
+URL, and a few key words of its work, e.g. a product name, an error or a ticket
+number. Then search the board as in step 1, first with each link, then with the
+key words. When a card has the link as an asset, or its title and overview
+describe the same work, route the event to that task with `batch-route-task`:
+its manager then makes the session a worker of the task. When no card fits,
+choose the manager in step 2 by what the session works on, not by its title.
+
+### An event that a manager gave back
+
+An event with a `returned_by` tag came back from the manager with that id, and
+its `return_reason` tag says why, e.g. `full` or `outside my scope`. Route it
+as any other event, but not to that manager again, unless one of its tasks is
+clearly about the event: then route the event to that task. A session's
+finished turn that comes back is new work of the session: read the session
+first, as for a session that is on no task.
+
 ### 1. Search the board for the task
 
 Search the board before you look at managers:
@@ -160,7 +191,7 @@ pmv2_api(
 As you read, keep a short list of the managers that could fit, with the
 reason for each. Choose only after the last page.
 
-The list leaves out full managers, which have 30 live tasks or more. Do not
+The list leaves out full managers, which have 50 live tasks or more. Do not
 route events or assign tasks to a manager that is not on the list.
 
 Each entry describes one active manager:
