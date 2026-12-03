@@ -203,6 +203,7 @@ class ToolManager:
         self._register_comment_tools()
         self._register_policy_tools()
         self._register_scheduled_task_tools()
+        self._register_pmv2_tools()
         self._register_journal_tools()
         self._register_user_inbox_tools()
         self._register_memory_tools()
@@ -265,6 +266,22 @@ class ToolManager:
             SysReminderSetTool(),
         ):
             self._tools[tool.name()] = tool
+
+    def _register_pmv2_tools(self) -> None:
+        """
+        Auto-register ``pmv2_read`` and ``pmv2_manual``, the read-only GlobalHub board tools.
+
+        Registered without spec opt-in, so any session can read the user's board
+        and learn what it holds; ``tool_groups.pmv2: false`` drops both. Writes
+        stay with ``pmv2_api``, which only the GlobalHub role agents declare. The
+        runner dispatches both.
+        """
+        if not self._spec.tool_groups.pmv2:
+            return
+        from omnigent.tools.builtins.pmv2_api import Pmv2ManualTool, Pmv2ReadTool
+
+        for tool in (Pmv2ReadTool(), Pmv2ManualTool()):
+            self._tools.setdefault(tool.name(), tool)
 
     def _register_journal_tools(self) -> None:
         """

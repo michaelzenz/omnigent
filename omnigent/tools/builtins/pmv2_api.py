@@ -1,4 +1,4 @@
-"""Schema-only tools for the GlobalHub board API: ``pmv2_api``, and the read-only ``pmv2_read``."""
+"""GlobalHub board tools: ``pmv2_api``, the read-only ``pmv2_read``, and ``pmv2_manual``."""
 
 from typing import Any
 from urllib.parse import unquote
@@ -94,7 +94,7 @@ class Pmv2ApiTool(Tool):
 
 
 class Pmv2ReadTool(Tool):
-    """Opt-in: ``pmv2_api`` limited to GET, for a role that only reads the board."""
+    """``pmv2_api`` limited to GET; every session gets it through the ``pmv2`` tool group."""
 
     @classmethod
     def name(cls) -> str:
@@ -107,7 +107,7 @@ class Pmv2ReadTool(Tool):
             "Pass the API path starting with /v1/ and an optional query object; the result is "
             "the server's JSON response. Only the board's /v1/agent-tasks, /v1/task-events, "
             "/v1/task-workers and /v1/fyi-clusters routes and /v1/hosts are allowed. This tool "
-            "cannot change anything."
+            "cannot change anything. Read pmv2_manual first to learn what the board holds."
         )
 
     def get_schema(self) -> dict[str, Any]:
@@ -134,5 +134,32 @@ class Pmv2ReadTool(Tool):
                     "required": ["path"],
                     "additionalProperties": False,
                 },
+            },
+        }
+
+
+class Pmv2ManualTool(Tool):
+    """The manual of the GlobalHub board; every session gets it through the ``pmv2`` tool group."""
+
+    @classmethod
+    def name(cls) -> str:
+        return "pmv2_manual"
+
+    @classmethod
+    def description(cls) -> str:
+        return (
+            "Read what pmv2 is: the user's GlobalHub board, where background manager agents "
+            "track the user's work as tasks, each with its worker sessions, links and events, "
+            "and how to read it with pmv2_read. Read it when the user mentions pmv2, GlobalHub, "
+            "the board, a task card, a manager or a worker, and before you use pmv2_read."
+        )
+
+    def get_schema(self) -> dict[str, Any]:
+        return {
+            "type": "function",
+            "function": {
+                "name": self.name(),
+                "description": self.description(),
+                "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
             },
         }

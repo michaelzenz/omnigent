@@ -21,6 +21,8 @@ _PLAIN_TOOL_APPROVALS = {
     "sys_session_rename": {"approval_mode": "approve"},
     "sys_scheduled_task_create": {"approval_mode": "approve"},
     "sys_scheduled_task_update": {"approval_mode": "approve"},
+    "pmv2_read": {"approval_mode": "approve"},
+    "pmv2_manual": {"approval_mode": "approve"},
 }
 
 

@@ -1217,6 +1217,7 @@ tool_groups:
   projects: false         # sys_project_* / sys_session_update
   user_inbox: false       # sys_user_inbox_post / sys_user_inbox_list
   memory: false           # memory_search / _get / _list / _write / _delete
+  pmv2: false             # pmv2_read / pmv2_manual (read the GlobalHub board)
 ```
 
 Every group defaults to `true`, so omitting the block changes nothing. Values

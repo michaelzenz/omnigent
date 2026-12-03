@@ -1762,6 +1762,7 @@ _TOOL_GROUP_MEMBERS: dict[str, frozenset[str]] = {
     "projects": frozenset(
         {"sys_project_list", "sys_session_update", "sys_project_update", "sys_session_link_pr"}
     ),
+    "pmv2": frozenset({"pmv2_read", "pmv2_manual"}),
 }
 
 
@@ -1800,7 +1801,7 @@ def test_tool_groups_all_false_keeps_the_load_bearing_tools() -> None:
     """
     names = _tool_names(_grouped_spec(**dict.fromkeys(_TOOL_GROUP_MEMBERS, False)))
     gated = frozenset().union(*_TOOL_GROUP_MEMBERS.values())
-    assert len(gated) == 21
+    assert len(gated) == 23
     assert not (gated & names)
     assert {
         "sys_session_list",

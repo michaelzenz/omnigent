@@ -2981,12 +2981,15 @@ def build_hook_settings(
     # before reading them. Deny/ask rules and Omnigent policy hooks still apply.
     attachment_read_rule = _claude_read_rule(attachment_cache_dir(bridge_dir))
     allow_rules = [attachment_read_rule] if attachment_read_rule is not None else []
-    # Agents create and update automations without approval; Omnigent policies
-    # still apply. Don't let a native prompt or classifier ask instead.
+    # Agents create and update automations, and read the GlobalHub board, without
+    # approval; Omnigent policies still apply. Don't let a native prompt or
+    # classifier ask instead.
     allow_rules.extend(
         (
             "mcp__omnigent__sys_scheduled_task_create",
             "mcp__omnigent__sys_scheduled_task_update",
+            "mcp__omnigent__pmv2_read",
+            "mcp__omnigent__pmv2_manual",
         )
     )
     permissions["allow"] = allow_rules

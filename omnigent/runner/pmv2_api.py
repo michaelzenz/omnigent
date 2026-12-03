@@ -1,14 +1,21 @@
-"""Send ``pmv2_api`` and ``pmv2_read`` calls to the server's GlobalHub board API."""
+"""Run the GlobalHub board tools: ``pmv2_api``, ``pmv2_read`` and ``pmv2_manual``."""
 
 import json
 from typing import Any
 
 import httpx
 
+from omnigent.agent_tasks.roles import read_packaged_manual
 from omnigent.runner.identity import ORCHESTRATION_SOURCE_HEADER
 from omnigent.tools.builtins.pmv2_api import PMV2_API_METHODS, is_pmv2_api_request
 
 _MAX_RETURNED_TEXT = 500
+PMV2_MANUAL_FILE = "pmv2_manual.md"
+
+
+def execute_pmv2_manual() -> str:
+    """Return the packaged manual of the GlobalHub board, which any session may read."""
+    return read_packaged_manual(PMV2_MANUAL_FILE)
 
 
 async def execute_pmv2_api(

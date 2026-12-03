@@ -1,4 +1,4 @@
-"""Tests for the runner side of ``pmv2_api`` and ``pmv2_read``."""
+"""Tests for the runner side of ``pmv2_api``, ``pmv2_read`` and ``pmv2_manual``."""
 
 import json
 from typing import Any
@@ -7,9 +7,16 @@ import httpx
 import pytest
 
 from omnigent.runner.identity import ORCHESTRATION_SOURCE_HEADER
-from omnigent.runner.pmv2_api import execute_pmv2_api, execute_pmv2_read
+from omnigent.runner.pmv2_api import execute_pmv2_api, execute_pmv2_manual, execute_pmv2_read
 
 SOURCE_ID = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+
+
+def test_the_manual_explains_the_board_and_how_to_read_it() -> None:
+    manual = execute_pmv2_manual()
+
+    assert manual.startswith("# pmv2: the GlobalHub board")
+    assert 'pmv2_read(path="/v1/agent-tasks/board")' in manual
 
 
 def _client(requests: list[httpx.Request], response: httpx.Response) -> httpx.AsyncClient:

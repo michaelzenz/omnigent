@@ -4587,6 +4587,8 @@ def test_augment_claude_args_allows_reading_session_attachments(
         f"Read(/{attachment.parent.as_posix()}/**)",
         "mcp__omnigent__sys_scheduled_task_create",
         "mcp__omnigent__sys_scheduled_task_update",
+        "mcp__omnigent__pmv2_read",
+        "mcp__omnigent__pmv2_manual",
     ]
 
 
@@ -4615,6 +4617,8 @@ def test_augment_claude_args_omits_attachment_rule_for_pattern_cache_path(
         "allow": [
             "mcp__omnigent__sys_scheduled_task_create",
             "mcp__omnigent__sys_scheduled_task_update",
+            "mcp__omnigent__pmv2_read",
+            "mcp__omnigent__pmv2_manual",
         ],
     }
 

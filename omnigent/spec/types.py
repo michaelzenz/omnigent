@@ -906,6 +906,8 @@ class ToolGroupsConfig:
         which write to and read the owner's Inbox. The runner also drops them
         unless the server offers the Inbox to the session's owner.
     :param memory: The ``memory_*`` long-term memory tools (5).
+    :param pmv2: ``pmv2_read`` and ``pmv2_manual``, which read the user's
+        GlobalHub board and explain what it holds.
     """
 
     browser: bool = True
@@ -917,6 +919,7 @@ class ToolGroupsConfig:
     projects: bool = True
     user_inbox: bool = True
     memory: bool = True
+    pmv2: bool = True
 
 
 @dataclass
