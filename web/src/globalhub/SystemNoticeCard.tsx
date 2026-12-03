@@ -5,9 +5,15 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  BulkConversationMutationError,
+  useBulkArchiveConversations,
+  useBulkDeleteConversations,
+} from "@/hooks/useConversations";
+import {
   markSystemNoticeSeen,
   type SystemNotice,
   type SystemNoticeAction,
+  type SystemNoticeChange,
   type SystemNoticeInput,
   type SystemNoticeValues,
   useClickSystemNoticeAction,
@@ -18,6 +24,9 @@ import { BoardMarkdown } from "./BoardMarkdown";
 import { BOARD_COLUMN_CLASS } from "./boardLayout";
 import { HtmlNoticeBody } from "./HtmlNoticeBody";
 import { OpenSessionLink } from "./OpenSessionLink";
+
+const APPLY_ARCHIVE_ACTION_ID = "apply_archive";
+const SESSION_REMOVAL_ACTIONS = new Set(["apply_changes", APPLY_ARCHIVE_ACTION_ID]);
 
 /** The notice pinned at the top of the board, e.g. the custodian's cleanup proposal. */
 export function SystemNoticeCard() {
@@ -82,9 +91,13 @@ export function SystemNoticeCard() {
                   <BoardMarkdown openSessionsInChat>{notice.body}</BoardMarkdown>
                 </div>
               )}
-              {notice.actions.map((action) => (
+              {actionForms(notice.actions).map((actions) => (
                 // A new notice gets fresh forms, so its buttons start enabled.
-                <ActionForm key={`${notice.id}:${action.id}`} action={action} />
+                <ActionForm
+                  key={`${notice.id}:${actions.map((action) => action.id).join("+")}`}
+                  actions={actions}
+                  noticeChanges={notice.changes ?? []}
+                />
               ))}
             </>
           )}
@@ -132,13 +145,89 @@ function HtmlNotice({ notice, html }: { notice: SystemNotice; html: string }) {
   );
 }
 
-/** One action as a form: its inputs, a switch per toggle group, and its button. */
-function ActionForm({ action }: { action: SystemNoticeAction }) {
+/**
+ * One form for the actions that share its inputs: the inputs, a switch per toggle group, and a
+ * button per action. For the custodian's changes, the board itself deletes or archives the
+ * sessions of the selected ``delete_session`` changes, and sends only the other selected
+ * changes to the custodian.
+ */
+function ActionForm({
+  actions,
+  noticeChanges,
+}: {
+  actions: SystemNoticeAction[];
+  noticeChanges: SystemNoticeChange[];
+}) {
+  const action = actions[0]!;
   const click = useClickSystemNoticeAction();
+  const dismiss = useDismissSystemNotice();
+  const bulkDelete = useBulkDeleteConversations();
+  const bulkArchive = useBulkArchiveConversations();
   const [values, setValues] = useState(() => initialValues(action));
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [removed, setRemoved] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const change = (changes: SystemNoticeValues) =>
     setValues((current) => ({ ...current, ...changes }));
   const label = action.label ?? action.id;
+  const done = click.isSuccess || dismiss.isSuccess;
+
+  const submit = async (clicked: SystemNoticeAction) => {
+    setFailure(null);
+    setPendingId(clicked.id);
+    try {
+      const removals = SESSION_REMOVAL_ACTIONS.has(clicked.id)
+        ? noticeChanges.filter(
+            (proposed) =>
+              proposed.kind === "delete_session" &&
+              proposed.session &&
+              values[proposed.id] === true,
+          )
+        : [];
+      let rest = values;
+      if (removals.length > 0) {
+        const ids = removals.map((proposed) => proposed.session!);
+        const archives = clicked.id === APPLY_ARCHIVE_ACTION_ID;
+        if (archives) await bulkArchive.mutateAsync({ ids, archived: true });
+        else await bulkDelete.mutateAsync({ ids });
+        rest = {
+          ...values,
+          ...Object.fromEntries(removals.map((proposed) => [proposed.id, false])),
+        };
+        setValues(rest);
+        setRemoved(
+          `${archives ? "Archived" : "Deleted"} ${ids.length} session${ids.length === 1 ? "" : "s"}.`,
+        );
+      }
+      const anyLeft = Object.values(rest).some((value) => value === true);
+      if (!anyLeft && (removals.length > 0 || removed !== null)) {
+        await dismiss.mutateAsync();
+        return;
+      }
+      await click.mutateAsync({ actionId: clicked.id, inputs: rest });
+    } catch (error) {
+      if (error instanceof BulkConversationMutationError) {
+        const failed = new Set(error.failed);
+        setValues((current) => ({
+          ...current,
+          ...Object.fromEntries(
+            noticeChanges
+              .filter(
+                (proposed) =>
+                  proposed.kind === "delete_session" &&
+                  proposed.session &&
+                  current[proposed.id] === true &&
+                  !failed.has(proposed.session),
+              )
+              .map((proposed) => [proposed.id, false]),
+          ),
+        }));
+      }
+      setFailure(error instanceof Error ? error.message : String(error));
+    } finally {
+      setPendingId(null);
+    }
+  };
   const sections = inputSections(action.inputs);
   const allToggles = toggleIds(action.inputs);
   // One group holding every toggle already has a switch for all of them.
@@ -180,27 +269,45 @@ function ActionForm({ action }: { action: SystemNoticeAction }) {
         </div>
       ))}
       <div className="flex flex-wrap items-center gap-3">
-        <Button
-          size="sm"
-          loading={click.isPending}
-          disabled={click.isSuccess}
-          onClick={() => click.mutate({ actionId: action.id, inputs: values })}
-        >
-          {label}
-        </Button>
-        {click.isSuccess && (
+        {actions.map((member) => (
+          <Button
+            key={member.id}
+            size="sm"
+            loading={pendingId === member.id}
+            disabled={done || (pendingId !== null && pendingId !== member.id)}
+            onClick={() => void submit(member)}
+          >
+            {member.label ?? member.id}
+          </Button>
+        ))}
+        {(removed || click.isSuccess) && (
           <p role="status" className="text-xs text-muted-foreground">
-            Sent to the custodian.
+            {[removed, click.isSuccess && "Sent to the custodian."].filter(Boolean).join(" ")}
           </p>
         )}
       </div>
-      {click.error && (
+      {failure && (
         <p role="alert" className="text-xs text-destructive">
-          {click.error.message}
+          {failure}
         </p>
       )}
     </section>
   );
+}
+
+function actionForms(actions: SystemNoticeAction[]): SystemNoticeAction[][] {
+  const forms: SystemNoticeAction[][] = [];
+  for (const action of actions) {
+    const form =
+      action.inputs.length > 0
+        ? forms.find(
+            (members) => JSON.stringify(members[0]!.inputs) === JSON.stringify(action.inputs),
+          )
+        : undefined;
+    if (form) form.push(action);
+    else forms.push([action]);
+  }
+  return forms;
 }
 
 /** A switch for two or more toggles: on while all of them are on; flipping it sets them all. */

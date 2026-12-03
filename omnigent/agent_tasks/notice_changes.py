@@ -3,9 +3,11 @@
 The custodian stages one change at a time, e.g. two tasks to merge, then
 checks the draft and commits it. The commit replaces the active system notice
 with a notice that lists the changes, one toggle each. A click sends the
-approved changes back to the custodian, which makes them. A notice holds task
-changes or session changes, never both, so the session changes see the tasks
-after the task changes ran.
+approved changes back to the custodian, which makes them. A notice of session
+changes has two buttons for the same toggles: one deletes the sessions that the
+changes remove, and one archives them. A notice holds task changes or session
+changes, never both, so the session changes see the tasks after the task
+changes ran.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from omnigent.stores import ConversationStore
 
 MAX_NOTICE_CHANGES = 10
 APPLY_CHANGES_ACTION_ID = "apply_changes"
+APPLY_ARCHIVE_ACTION_ID = "apply_archive"
 TASK_CHANGE_KINDS = frozenset({"merge_tasks", "split_task"})
 SESSION_CHANGE_KINDS = frozenset({"merge_sessions", "delete_session"})
 _KIND_ORDER = ("merge_tasks", "split_task", "merge_sessions", "delete_session")
@@ -35,6 +38,12 @@ _MARKDOWN_SPECIAL = "\\`*_[]<>"
 _INTRO = (
     "Switch on each change that you approve, then click **Apply selected changes**. "
     "The custodian makes only the changes that you switch on."
+)
+_SESSION_INTRO = (
+    "Switch on each change that you approve, then click **Apply delete** or "
+    "**Apply archive**. Both make only the changes that you switch on. **Apply delete** "
+    "deletes each session that they remove, also a merged session after its hand-off; "
+    "**Apply archive** archives it instead, so you can restore it later."
 )
 
 
@@ -152,8 +161,9 @@ def compose_notice(
     :param board: Holds the tasks, for their titles.
     :param conversation_store: Holds the sessions, for their titles.
     :param title: The notice's headline; ``None`` writes one from the changes.
-    :returns: The title, the markdown body, the one action whose toggles
-        approve the changes, and the changes in the order the notice lists them.
+    :returns: The title, the markdown body, the actions whose toggles approve
+        the changes (for session changes, one that deletes and one that
+        archives), and the changes in the order the notice lists them.
     """
     ordered = sorted(
         (dict(change) for change in changes), key=lambda change: _KIND_ORDER.index(change["kind"])
@@ -168,7 +178,8 @@ def compose_notice(
         name = _escape((session.title if session else None) or "Untitled session")
         return f"[{name}](/c/{session_id})"
 
-    sections = [_INTRO]
+    session_changes = any(change["kind"] in SESSION_CHANGE_KINDS for change in ordered)
+    sections = [_SESSION_INTRO if session_changes else _INTRO]
     for kind in _KIND_ORDER:
         members = [change for change in ordered if change["kind"] == kind]
         if not members:
@@ -180,21 +191,26 @@ def compose_notice(
             if change.get("details"):
                 lines.append("  " + "\n  ".join(str(change["details"]).splitlines()))
         sections.append("\n".join(lines))
-    action = {
-        "id": APPLY_CHANGES_ACTION_ID,
-        "label": "Apply selected changes",
-        "inputs": [
-            {
-                "id": change["id"],
-                "kind": "toggle",
-                "label": change["summary"],
-                "group": _KIND_HEADINGS[change["kind"]],
-                "default": False,
-            }
-            for change in ordered
-        ],
-    }
-    return title or _default_title(ordered), "\n\n".join(sections), [action], ordered
+    inputs = [
+        {
+            "id": change["id"],
+            "kind": "toggle",
+            "label": change["summary"],
+            "group": _KIND_HEADINGS[change["kind"]],
+            "default": False,
+        }
+        for change in ordered
+    ]
+    if session_changes:
+        actions = [
+            {"id": APPLY_CHANGES_ACTION_ID, "label": "Apply delete", "inputs": inputs},
+            {"id": APPLY_ARCHIVE_ACTION_ID, "label": "Apply archive", "inputs": inputs},
+        ]
+    else:
+        actions = [
+            {"id": APPLY_CHANGES_ACTION_ID, "label": "Apply selected changes", "inputs": inputs}
+        ]
+    return title or _default_title(ordered), "\n\n".join(sections), actions, ordered
 
 
 def _change_problems(
@@ -286,7 +302,7 @@ def _change_line(
         )
     if kind == "merge_sessions":
         merged = ", ".join(session_link(session_id) for session_id in change["merge"])
-        return f"Keep {session_link(change['keep'])}; merge in and delete {merged}."
+        return f"Keep {session_link(change['keep'])}; merge in {merged}."
     return f"Delete {session_link(change['session'])}."
 
 

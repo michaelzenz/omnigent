@@ -213,6 +213,68 @@ describe("SystemNoticeCard", () => {
     expect(screen.getByText("Instructions *")).toBeInTheDocument();
   });
 
+  describe("the custodian's session changes", () => {
+    const toggles = [
+      noticeInput("delete_session__s1", { label: "Idle 41 days", group: "Delete sessions" }),
+      noticeInput("delete_session__s2", { label: "Idle 30 days", group: "Delete sessions" }),
+      noticeInput("merge_sessions__k", { label: "Same alert", group: "Merge sessions" }),
+    ];
+    const changeNotice = systemNotice("n8", {
+      actions: [
+        { id: "apply_changes", label: "Apply delete", inputs: toggles },
+        { id: "apply_archive", label: "Apply archive", inputs: toggles },
+      ],
+      changes: [
+        { id: "delete_session__s1", kind: "delete_session", session: "s1" },
+        { id: "delete_session__s2", kind: "delete_session", session: "s2" },
+        { id: "merge_sessions__k", kind: "merge_sessions" },
+      ],
+    });
+    const writes = () =>
+      fetchMock.mock.calls
+        .map(([input, init]) => [init?.method ?? "GET", String(input)])
+        .filter(([method, path]) => method !== "GET" && !path.endsWith("/events"));
+
+    it("archives the selected stale sessions itself and sends only the other changes", async () => {
+      serveNotice(changeNotice);
+      renderCard();
+
+      fireEvent.click(await screen.findByRole("switch", { name: "Idle 41 days" }));
+      fireEvent.click(screen.getByRole("switch", { name: "Same alert" }));
+      fireEvent.click(screen.getByRole("button", { name: "Apply archive" }));
+
+      expect(
+        await screen.findByText("Archived 1 session. Sent to the custodian."),
+      ).toBeInTheDocument();
+      expect(screen.getAllByRole("switch", { name: "Idle 41 days" })).toHaveLength(1);
+      expect(writes()).toEqual([
+        ["PATCH", "/v1/sessions/s1"],
+        ["POST", `${NOTICE_PATH}/actions/apply_archive/click`],
+      ]);
+      expect(posts().at(-1)).toEqual([
+        `${NOTICE_PATH}/actions/apply_archive/click`,
+        {
+          inputs: { delete_session__s1: false, delete_session__s2: false, merge_sessions__k: true },
+        },
+      ]);
+    });
+
+    it("deletes the selected stale sessions itself, then clears the notice", async () => {
+      serveNotice(changeNotice);
+      renderCard();
+
+      fireEvent.click(await screen.findByRole("switch", { name: "Idle 41 days" }));
+      fireEvent.click(screen.getByRole("button", { name: "Apply delete" }));
+
+      await waitFor(() =>
+        expect(writes()).toEqual([
+          ["DELETE", "/v1/sessions/s1"],
+          ["POST", `${NOTICE_PATH}/dismiss`],
+        ]),
+      );
+    });
+  });
+
   it("runs an HTML notice in a sandboxed frame and sends each declared action once", async () => {
     serveNotice(
       systemNotice("n6", {

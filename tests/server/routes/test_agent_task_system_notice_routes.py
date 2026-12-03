@@ -443,3 +443,32 @@ async def test_a_click_on_a_committed_notice_carries_the_approved_changes(
             "summary": "Idle",
         }
     ]
+
+
+async def test_a_notice_of_session_changes_applies_them_as_deletes_or_as_archives(
+    auth_client: httpx.AsyncClient, db_uri: str
+) -> None:
+    _place_globalhub_with_a_custodian(db_uri)
+    kept, merged = _session(db_uri, "Backfill alert"), _session(db_uri, "Backfill alert again")
+    await _stage(
+        auth_client,
+        {"kind": "merge_sessions", "keep": kept, "merge": [merged], "summary": "Same alert"},
+    )
+    notice = (await auth_client.post(f"{DRAFT}/commit", json={}, headers=ALICE)).json()["notice"]
+
+    clicked = await auth_client.post(
+        f"{ROUTE}/actions/apply_archive/click",
+        json={"inputs": {f"merge_sessions__{kept}": True}},
+        headers=ALICE,
+    )
+
+    apply_delete, apply_archive = notice["actions"]
+    assert (apply_delete["id"], apply_delete["label"]) == ("apply_changes", "Apply delete")
+    assert (apply_archive["id"], apply_archive["label"]) == ("apply_archive", "Apply archive")
+    assert apply_archive["inputs"] == apply_delete["inputs"]
+    assert "**Apply archive** archives it instead" in notice["body"]
+    assert f"merge in [Backfill alert again](/c/{merged})." in notice["body"]
+    assert clicked.status_code == 200, clicked.text
+    [item] = SqlAlchemyAgentQueueStore(db_uri).list(owner_user_id=ALICE_ID)
+    assert item.payload["action_id"] == "apply_archive"
+    assert [change["id"] for change in item.payload["changes"]] == [f"merge_sessions__{kept}"]

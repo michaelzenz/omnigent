@@ -42,6 +42,7 @@ allowed_builtin_tools:
   - sys_session_get_info
   - sys_session_get_history
   - sys_session_message
+  - sys_session_update
   - sys_scheduled_task_create
   - sys_scheduled_task_list
   - sys_scheduled_task_update

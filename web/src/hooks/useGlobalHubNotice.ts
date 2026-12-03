@@ -24,6 +24,13 @@ export interface SystemNoticeAction {
   inputs: SystemNoticeInput[];
 }
 
+/** A change that the custodian proposes; ``id`` is the toggle that approves it. */
+export interface SystemNoticeChange {
+  id: string;
+  kind: string;
+  session?: string;
+}
+
 /** The notice pinned on the user's board, e.g. the custodian's cleanup proposal. */
 export interface SystemNotice {
   id: string;
@@ -38,6 +45,7 @@ export interface SystemNotice {
   created_at: number;
   updated_at: number | null;
   resolved_at: number | null;
+  changes?: SystemNoticeChange[];
 }
 
 /** A click's values by input id: ``true`` or ``false`` for a toggle, text for a text box. */

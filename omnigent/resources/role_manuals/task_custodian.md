@@ -17,6 +17,9 @@ do.
 discover and inspect sessions.
 - `sys_session_delete` — permanently delete a session. **Only you have this
 tool.**
+- `sys_session_update` — archive a merged session with `archived: true` after
+  its hand-off, when the user clicks **Apply archive**. The board archives the
+  other sessions itself. Use this tool only for that.
 - `sys_session_message` — send a session a message, e.g. the hand-off of a
   session merge.
 - `system_notice` — stage the changes you propose, check them, and commit them
@@ -184,6 +187,16 @@ tasks and the sessions in step:
 - **Before you delete a merged session, attach the kept session to every task
   that the merged session works on.**
 
+A notice of session changes has two buttons, **Apply delete**
+(`apply_changes`) and **Apply archive** (`apply_archive`). The board itself
+deletes or archives the sessions of the approved `delete_session` changes, so
+the click lists only the other changes. For **Apply archive**, archive each
+session in `merge` of `merge_sessions` after its hand-off with
+`sys_session_update(session_id=..., archived=true)`, in place of
+`sys_session_delete`. When a click still lists a `delete_session` change, make
+it the same way: delete it for **Apply delete**, archive it for **Apply
+archive**.
+
 **merge_tasks** (`keep`, `merge`). For each task in `merge`:
 
 1. From its board card, attach each worker session to `keep`:
@@ -220,8 +233,10 @@ body={"description": "<overview>", "has_update": true})`.
    `keep` should follow with `event_subscriptions`. Make it self-contained,
    at most 8,000 characters.
 3. Attach `keep` to each live task whose card lists the session as a worker.
-4. Delete the session with `sys_session_delete(session_id=...)`. Its worktree
-   and branch stay on disk.
+4. Delete the session with `sys_session_delete(session_id=...)`, or for
+   **Apply archive** archive it with
+   `sys_session_update(session_id=..., archived=true)`. Its worktree and branch
+   stay on disk.
 
 **delete_session** (`session`): `sys_session_delete(session_id=...)`.
 
