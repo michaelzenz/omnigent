@@ -445,11 +445,12 @@ You steer each task through its states via `PATCH /v1/agent-tasks/<id>`:
 
 - `active` — work is live. Tasks are born active; there is no
 confirmation/proposal step.
-- `agent-resolved` — the task looks done. It sorts to the board's end
-with a distinct badge. **Not final**: the server never revives it, so you
-must. When a worker's finished turn or another event shows new work on it,
-move it back to `active`. Prefer this over endless `active` — the board
-should show what needs attention.
+- `agent-resolved` — the task looks done. Resolve a task only when its work is
+fully done, deployed and verified; a merged pull request alone is not done. It
+sorts to the board's end with a distinct badge. **Not final**: the server never
+revives it, so you must. When a worker's finished turn or another event shows
+new work on it, move it back to `active`. Prefer this over endless `active` —
+the board should show what needs attention.
 - `idle` — set by the server, not by you: a task with no change and no
 worker turn for a week turns idle, and the next worker turn makes it active
 again.
