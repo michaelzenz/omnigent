@@ -225,6 +225,8 @@ needs nothing from the user, also when it adds something new. For example,
 other people commented, but they did not reply to the user or mention the
 user. Other examples are new commits, a check result, a merge, and a worker's
 turn that reports progress or a result with nothing for the user to do. A
+failed check, e.g. a CI or audit failure, on a pull request that another person
+owns is for that person to fix, not the user: do not flag it. A
 routine check-in is not news either: when a worker's turn only checks its
 work again, for example on a timer or a reminder, do not flag it unless it
 finds something that needs the user, also when the turn writes a long report.
@@ -235,9 +237,9 @@ flag yourself.
 about a pull request that another person opened and asked the user to review.
 On such a task, flag only three events: a comment that mentions the user, a
 reply to a comment of the user, and a new request for a review from the user.
-Do not flag any other event of the task, for example new commits, a check
-result, a comment between other people, or a worker's turn. Still update the
-Overview for these events.
+This rule comes before the examples above. Do not flag any other event of the
+task, for example new commits, a check result, a comment between other people,
+or a worker's turn. Still update the Overview for these events.
 
 **Maintain the worker title.** When you assign a `session.turn.finished`
 event (Step 3), its session becomes the task's worker. Every worker lane has
