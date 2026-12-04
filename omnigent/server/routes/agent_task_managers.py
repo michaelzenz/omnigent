@@ -31,7 +31,6 @@ from omnigent.errors import ErrorCode, OmnigentError
 from omnigent.server.auth import AuthProvider
 from omnigent.server.routes._agent_task_callers import runner_bound_caller
 from omnigent.server.routes._auth_helpers import require_user
-from omnigent.server.routes._session_create_validation import resolve_host_home_workspace
 from omnigent.server.routes._sessions.helpers import _announce_session_added
 from omnigent.server.schemas import (
     AgentManagerDeletedResponse,
@@ -42,7 +41,6 @@ from omnigent.server.schemas import (
     CreateAgentManagerRequest,
     UpdateAgentManagerSelfRequest,
 )
-from omnigent.stores.user_settings_store import GlobalHubPlacement
 
 MANAGER_PAGE_SIZE = 200
 MAX_MANAGER_PAGE_SIZE = 200
@@ -130,28 +128,18 @@ def create_agent_task_managers_router(
     async def create_manager(
         request: Request, body: CreateAgentManagerRequest
     ) -> AgentManagerResponse:
-        """Create a manager with its own session, on the GlobalHub host unless pinned."""
+        """Create a manager with its own session on the caller's GlobalHub host."""
         user_id = require_user(request, auth_provider)
         title = body.title or manager_role.title
         globalhub = await asyncio.to_thread(
             require_globalhub_placement, sessions.user_settings_store, user_id
         )
-        # Pinning to the GlobalHub host is the same as not pinning.
-        pin: GlobalHubPlacement | None = None
-        if body.host_id is not None and body.host_id != globalhub.host_id:
-            home = await resolve_host_home_workspace(
-                user_id=user_id,
-                host_id=body.host_id,
-                host_store=getattr(request.app.state, "host_store", None),
-                host_registry=getattr(request.app.state, "host_registry", None),
-            )
-            pin = GlobalHubPlacement(host_id=body.host_id, workspace=home)
 
         def create() -> tuple[Manager, Conversation]:
             session = create_role_session(
                 manager_role,
                 user_id=user_id,
-                placement=pin or globalhub,
+                placement=globalhub,
                 title=title,
                 stores=sessions,
             )
@@ -161,8 +149,6 @@ def create_agent_task_managers_router(
                 title=title,
                 description=body.description,
                 conversation_id=session.id,
-                host_id=pin.host_id if pin else None,
-                workspace=pin.workspace if pin else None,
             )
             return manager, session
 

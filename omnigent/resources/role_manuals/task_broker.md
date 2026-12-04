@@ -198,16 +198,14 @@ Each entry describes one active manager:
 
 - `conversation_id` is the routing target.
 - `description` is the manager-maintained summary of its scope.
-- `host_id` is the manager's host. Host match is a preference: prefer a
-  manager whose `host_id` matches the event's host tag, but a cross-host
-  manager is acceptable when it is the best fit.
 - `task_count` and `tasks` (each task's `id`, `title` and `state`) describe
   its current portfolio.
 - `role_key` identifies the manager role profile.
 
 Compare the cluster's subject and intent with manager descriptions. Choose the
-best semantically suitable manager, preferring one on the same
-host as the events. Do not choose a manager merely because it exists.
+best semantically suitable manager. Do not choose a manager merely because it
+exists. All managers run on the user's GlobalHub host, so the host of the
+events does not affect the choice.
 
 ### 3. Create a manager when none fits
 
@@ -232,21 +230,12 @@ pmv2_api(
   body={
     "role_key": "manager:default",
     "title": "<short manager title>",
-    "description": "<concise scope this manager should own>",
-    "host_id": "<optional host id to pin the manager to>"
+    "description": "<concise scope this manager should own>"
   }
 )
 ```
 
 Manager should manage broad scope, and not specific work like CI fix, bug fix, code dev. It should manage broad project level scope, like IAM/Observability/Storage/Dashboard service or project.
-
-`host_id` is optional: it pins the manager to another of the user's hosts,
-working in that host's home directory, instead of the GlobalHub host. Use
-`host_id` when the events come from a known other host and a same-host manager
-is worth having. The host must be one of the user's hosts and online; see below
-for how to list them. If it is offline, create the manager without `host_id`.
-Host matching stays a preference even after pinning — cross-host routing is
-always allowed.
 
 Create a manager when no description is a suitable match.
 The response includes the new manager's `conversation_id`.
@@ -264,7 +253,7 @@ pmv2_api(
 ```
 
 Each entry has `host_id`, `name`, `status` (`"online"`/`"offline"`). Use it to translate a cluster's host tag into a
-human-readable host name for routing decisions, and to tell whether the box
+human-readable host name for the routing note, and to tell whether the box
 the events came from is currently connected. Do not treat `offline` as a
 blocker — it is context for the routing note, not a constraint.
 

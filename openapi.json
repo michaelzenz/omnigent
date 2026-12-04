@@ -4813,25 +4813,12 @@
       },
       "CreateAgentManagerRequest": {
         "additionalProperties": false,
-        "description": "Create a manager on the caller's board, with its own session.\n\n`role_key` accepts only `\"manager:default\"`. The session runs on the\ncaller's GlobalHub host and workspace unless `host_id` pins it to\nanother of the caller's hosts, which must be online; there it works in\nthe host's home directory.",
+        "description": "Create a manager on the caller's board, with its own session.\n\n`role_key` accepts only `\"manager:default\"`. The session runs on the\ncaller's GlobalHub host and workspace, like every GlobalHub role.",
         "properties": {
           "description": {
             "maxLength": 3000,
             "title": "Description",
             "type": "string"
-          },
-          "host_id": {
-            "anyOf": [
-              {
-                "maxLength": 256,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Host Id"
           },
           "role_key": {
             "const": "manager:default",
@@ -23781,7 +23768,7 @@
         ]
       },
       "post": {
-        "description": "Create a manager with its own session, on the GlobalHub host unless pinned.",
+        "description": "Create a manager with its own session on the caller's GlobalHub host.",
         "operationId": "create_manager_v1_agent_tasks_managers_post",
         "requestBody": {
           "content": {
@@ -37432,7 +37419,7 @@
         ]
       },
       "put": {
-        "description": "Set or clear where the caller's GlobalHub role sessions run.\n\nThe host must be the caller's own and online, and the workspace an\nexisting directory on it. The canonical path is stored. A caller's\nfirst placement turns on the custodian's daily sweep, unless the caller\nhas a custodian schedule already. It also adds the default GitHub,\nSlack and Jira watchers, unless the caller got them before.\nEach placement starts the custodian session there, unless it runs\nthere already.",
+        "description": "Set or clear where the caller's GlobalHub role sessions run.\n\nThe host must be the caller's own and online, and the workspace an\nexisting directory on it. The canonical path is stored. A caller's\nfirst placement turns on the custodian's daily sweep, unless the caller\nhas a custodian schedule already. It also adds the default GitHub,\nSlack and Jira watchers, unless the caller got them before.\nEach placement moves the broker, custodian, watcher and manager\nsessions there, and stops their runners on a host that is still online.\nIt then starts the custodian session there, unless it runs there already.",
         "operationId": "save_globalhub_settings_v1_settings_globalhub_put",
         "requestBody": {
           "content": {
