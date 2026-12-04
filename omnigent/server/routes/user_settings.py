@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 from fastapi import APIRouter, Request
 
@@ -13,16 +15,24 @@ from omnigent.agent_tasks.role_schedules import (
     require_role_schedule,
     start_default_custodian_schedule,
 )
-from omnigent.agent_tasks.role_sessions import RoleSessionStores, ensure_role_session
+from omnigent.agent_tasks.role_sessions import (
+    RoleSessionStores,
+    ensure_role_session,
+    move_role_sessions,
+)
 from omnigent.agent_tasks.roles import CUSTODIAN_ROLE_KEY, builtin_role
 from omnigent.db.utils import now_epoch
+from omnigent.entities import Conversation
 from omnigent.errors import ErrorCode, OmnigentError
 from omnigent.server.auth import AuthProvider
 from omnigent.server.routes._auth_helpers import require_user
 from omnigent.server.routes._session_create_validation import (
     validate_uploaded_bundle_host_workspace,
 )
-from omnigent.server.routes._sessions.helpers import _announce_session_added
+from omnigent.server.routes._sessions.helpers import (
+    _announce_session_added,
+    _stop_session_host_runner,
+)
 from omnigent.server.schemas import (
     GlobalHubSettingsRequest,
     GlobalHubSettingsResponse,
@@ -30,6 +40,7 @@ from omnigent.server.schemas import (
     SessionTitleInstructionsResponse,
 )
 from omnigent.server.server_config import SESSION_TITLE_INSTRUCTIONS_MAX_CHARS
+from omnigent.stores.manager_store import ManagerStore
 from omnigent.stores.role_schedule_store import RoleScheduleStore
 from omnigent.stores.user_settings_store import GlobalHubPlacement, UserSettingsStore
 from omnigent.stores.watcher_store import WatcherStore
@@ -43,6 +54,7 @@ def create_user_settings_router(
     schedules: RoleScheduleStore | None = None,
     role_sessions: RoleSessionStores | None = None,
     watchers: WatcherStore | None = None,
+    managers: ManagerStore | None = None,
 ) -> APIRouter:
     """Build the caller-scoped settings router.
 
@@ -51,9 +63,12 @@ def create_user_settings_router(
     :param schedules: When each user's schedulable roles run; ``None`` on a
         server without the GlobalHub board.
     :param role_sessions: Where GlobalHub role sessions are created; ``None``
-        starts no custodian when the caller picks a placement.
+        starts no custodian and moves no role session when the caller picks a
+        placement.
     :param watchers: Where a new GlobalHub user's default watchers are created;
         ``None`` adds none.
+    :param managers: Holds each user's managers, whose sessions move with a
+        new placement; ``None`` moves none.
     :returns: A configured :class:`APIRouter`.
     """
     router = APIRouter()
@@ -117,8 +132,9 @@ def create_user_settings_router(
         first placement turns on the custodian's daily sweep, unless the caller
         has a custodian schedule already. It also adds the default GitHub,
         Slack and Jira watchers, unless the caller got them before.
-        Each placement starts the custodian session there, unless it runs
-        there already.
+        Each placement moves the broker, custodian, watcher and manager
+        sessions there, and stops their runners on a host that is still online.
+        It then starts the custodian session there, unless it runs there already.
         """
         user_id = require_user(request, auth_provider)
         timezone = body.timezone or "UTC"
@@ -164,6 +180,14 @@ def create_user_settings_router(
                 now=now_epoch(),
             )
         if role_sessions is not None and placement is not None:
+            await move_role_sessions(
+                placement,
+                user_id=user_id,
+                stores=role_sessions,
+                managers=managers,
+                watchers=watchers,
+                stop_runner=_runner_stopper(getattr(request.app.state, "host_registry", None)),
+            )
             await _start_custodian(role_sessions, user_id)
         if body.report_new_sessions is not None:
             await asyncio.to_thread(
@@ -174,6 +198,24 @@ def create_user_settings_router(
         return await read_globalhub_settings(user_id)
 
     return router
+
+
+def _runner_stopper(host_registry: Any) -> Callable[[Conversation], Awaitable[None]]:
+    """Return a stop for the runner of a moving session, used only while its host is online."""
+
+    async def stop(session: Conversation) -> None:
+        if (
+            host_registry is None
+            or session.host_id is None
+            or session.runner_id is None
+            or host_registry.get(session.host_id) is None
+        ):
+            return
+        await _stop_session_host_runner(
+            session.id, session.host_id, session.runner_id, host_registry
+        )
+
+    return stop
 
 
 async def _start_custodian(stores: RoleSessionStores, user_id: str | None) -> None:

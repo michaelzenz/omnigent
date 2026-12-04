@@ -2,7 +2,8 @@
 
 A role session is a plain session row bound to the role's built-in agent. Its
 runner starts with the first message, the same way a session whose runner
-stopped gets a new one.
+stopped gets a new one. When the user moves GlobalHub to another host or
+workspace, the role sessions move with it and keep their ids.
 """
 
 from __future__ import annotations
@@ -10,11 +11,17 @@ from __future__ import annotations
 import asyncio
 import uuid
 import weakref
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-from omnigent.agent_tasks.roles import WATCHER_ROLE, BuiltinRole, role_definition, session_role
+from omnigent.agent_tasks.roles import (
+    BUILTIN_ROLES,
+    WATCHER_ROLE,
+    BuiltinRole,
+    role_definition,
+    session_role,
+)
 from omnigent.agent_tasks.session_labels import ROLE_LABEL
 from omnigent.entities import WATCHER_ROLE_KEY_PREFIX, Conversation
 from omnigent.errors import ErrorCode, OmnigentError
@@ -125,7 +132,8 @@ async def ensure_role_session(
     """Return the user's session for a singleton role, creating it when needed.
 
     A new session replaces the recorded one when that one was deleted or
-    archived, or when the user moved GlobalHub to another host or workspace.
+    archived. A recorded session on another host or workspace moves to the
+    user's GlobalHub host and workspace.
 
     :param role: A singleton role, e.g. the broker.
     :param user_id: The owner, or ``None`` in single-user mode.
@@ -146,9 +154,9 @@ async def ensure_watcher_session(
 ) -> tuple[Conversation, bool]:
     """Return a watcher's session, creating it when needed.
 
-    A new session replaces the recorded one under the same rules as a
-    singleton role's: when it was deleted or archived, or when the user moved
-    GlobalHub to another host or workspace.
+    The same rules as a singleton role's apply: a new session replaces the
+    recorded one when that one was deleted or archived, and a recorded session
+    on another host or workspace moves to the GlobalHub host and workspace.
 
     :param watcher_id: One of the user's watchers.
     :param user_id: The owner, or ``None`` in single-user mode.
@@ -164,6 +172,42 @@ async def ensure_watcher_session(
         return await asyncio.to_thread(
             _ensure_watcher_session, watcher_id, user_id, stores, watchers
         )
+
+
+async def move_role_sessions(
+    placement: GlobalHubPlacement,
+    *,
+    user_id: str | None,
+    stores: RoleSessionStores,
+    managers: ManagerStore | None,
+    watchers: WatcherStore | None,
+    stop_runner: Callable[[Conversation], Awaitable[object]] | None = None,
+) -> list[Conversation]:
+    """Move all of the user's role sessions to the GlobalHub host and workspace.
+
+    Covers the broker, the custodian, each watcher and each manager, and clears
+    each manager's own host and workspace, so that all roles run on one host.
+
+    :param placement: The user's GlobalHub host and workspace.
+    :param user_id: The owner, or ``None`` in single-user mode.
+    :param stores: Where the sessions and the singleton role records live.
+    :param managers: Holds the user's managers; ``None`` moves none.
+    :param watchers: Holds the user's watchers; ``None`` moves none.
+    :param stop_runner: Ends the runner that a session has before it moves,
+        e.g. on a host that is still online; ``None`` leaves runners as they are.
+    :returns: The moved sessions.
+    """
+    sessions = await asyncio.to_thread(
+        _sessions_off_placement, placement, user_id, stores, managers, watchers
+    )
+    moved = []
+    for session in sessions:
+        if stop_runner is not None and session.runner_id is not None:
+            await stop_runner(session)
+        moved.append(await asyncio.to_thread(_move_session, session.id, placement, stores))
+    if managers is not None:
+        await asyncio.to_thread(_clear_manager_placements, managers, user_id)
+    return moved
 
 
 def ensure_globalhub_project(
@@ -255,40 +299,87 @@ def current_role_session(
     """Return the user's session for a singleton role without creating one. Blocking.
 
     ``None`` when the user has no GlobalHub placement, or when the recorded
-    session was deleted, archived, or left behind when GlobalHub moved.
+    session was deleted or archived.
     """
-    placement = stores.user_settings_store.get_globalhub_placement(user_id=user_id)
-    return _current_role_session(role, user_id, stores, placement) if placement else None
+    if stores.user_settings_store.get_globalhub_placement(user_id=user_id) is None:
+        return None
+    return _recorded_session(role, user_id, stores)
 
 
-def _current_role_session(
-    role: BuiltinRole,
+def _recorded_session(
+    role: BuiltinRole, user_id: str | None, stores: RoleSessionStores
+) -> Conversation | None:
+    """Return the recorded session for a singleton role unless it was deleted or archived."""
+    session_id = stores.user_settings_store.get_globalhub_role_session(role.key, user_id=user_id)
+    return _live_session(session_id, stores)
+
+
+def _live_session(session_id: str | None, stores: RoleSessionStores) -> Conversation | None:
+    """Return the session unless it is gone or archived."""
+    session = stores.conversation_store.get_conversation(session_id) if session_id else None
+    return session if session is not None and not session.archived else None
+
+
+def _on_placement(session: Conversation, placement: GlobalHubPlacement) -> bool:
+    return (session.host_id, session.workspace) == (placement.host_id, placement.workspace)
+
+
+def _placed(
+    session: Conversation, placement: GlobalHubPlacement, stores: RoleSessionStores
+) -> Conversation:
+    """Return the session on the GlobalHub host and workspace, moving it there when needed."""
+    if _on_placement(session, placement):
+        return session
+    return _move_session(session.id, placement, stores)
+
+
+def _move_session(
+    session_id: str, placement: GlobalHubPlacement, stores: RoleSessionStores
+) -> Conversation:
+    """Bind the session to the GlobalHub host and workspace.
+
+    The runner binding is cleared, so the session's next message starts a runner there.
+    """
+    stores.conversation_store.clear_runner_id(session_id)
+    return stores.conversation_store.set_host_id(
+        session_id, placement.host_id, workspace=placement.workspace
+    )
+
+
+def _sessions_off_placement(
+    placement: GlobalHubPlacement,
     user_id: str | None,
     stores: RoleSessionStores,
-    placement: GlobalHubPlacement,
-) -> Conversation | None:
-    """Return the recorded session for a singleton role unless it was replaced.
+    managers: ManagerStore | None,
+    watchers: WatcherStore | None,
+) -> list[Conversation]:
+    """List the user's live role sessions that are not on the GlobalHub host and workspace."""
+    settings = stores.user_settings_store
+    session_ids: list[str | None] = [
+        settings.get_globalhub_role_session(role.key, user_id=user_id)
+        for role in BUILTIN_ROLES
+        if role.singleton
+    ]
+    if watchers is not None:
+        session_ids += [
+            watcher.conversation_id for watcher in watchers.list(owner_user_id=user_id)
+        ]
+    if managers is not None:
+        session_ids += [
+            manager.conversation_id for manager in managers.list(owner_user_id=user_id)
+        ]
+    sessions = [_live_session(session_id, stores) for session_id in dict.fromkeys(session_ids)]
+    return [
+        session
+        for session in sessions
+        if session is not None and not _on_placement(session, placement)
+    ]
 
-    A recorded session is replaced when it was deleted or archived, or when the
-    user moved GlobalHub to another host or workspace.
-    """
-    session_id = stores.user_settings_store.get_globalhub_role_session(role.key, user_id=user_id)
-    return _usable_session(session_id, stores, placement)
 
-
-def _usable_session(
-    session_id: str | None, stores: RoleSessionStores, placement: GlobalHubPlacement
-) -> Conversation | None:
-    """Return the session unless it is gone, archived, or off the GlobalHub host and workspace."""
-    current = stores.conversation_store.get_conversation(session_id) if session_id else None
-    if (
-        current is not None
-        and not current.archived
-        and current.host_id == placement.host_id
-        and current.workspace == placement.workspace
-    ):
-        return current
-    return None
+def _clear_manager_placements(managers: ManagerStore, user_id: str | None) -> None:
+    for manager in managers.list(owner_user_id=user_id):
+        if manager.host_id is not None or manager.workspace is not None:
+            managers.update(manager.id, owner_user_id=user_id, host_id=None, workspace=None)
 
 
 def _ensure_role_session(
@@ -296,9 +387,9 @@ def _ensure_role_session(
 ) -> tuple[Conversation, bool]:
     settings = stores.user_settings_store
     placement = require_globalhub_placement(settings, user_id)
-    current = _current_role_session(role, user_id, stores, placement)
+    current = _recorded_session(role, user_id, stores)
     if current is not None:
-        return current, False
+        return _placed(current, placement, stores), False
     created = create_role_session(
         role, user_id=user_id, placement=placement, title=role.title, stores=stores
     )
@@ -313,9 +404,9 @@ def _ensure_watcher_session(
     if watcher is None:
         raise OmnigentError("watcher not found", code=ErrorCode.NOT_FOUND)
     placement = require_globalhub_placement(stores.user_settings_store, user_id)
-    current = _usable_session(watcher.conversation_id, stores, placement)
+    current = _live_session(watcher.conversation_id, stores)
     if current is not None:
-        return current, False
+        return _placed(current, placement, stores), False
     created = create_role_session(
         WATCHER_ROLE,
         user_id=user_id,

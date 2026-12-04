@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -13,6 +14,7 @@ from fastapi import FastAPI
 
 from omnigent.agent_tasks.default_watchers import DEFAULT_WATCHERS
 from omnigent.agent_tasks.session_labels import CUSTODIAN_ROLE_VALUE, ROLE_LABEL
+from omnigent.entities import Conversation
 from omnigent.runtime.agent_cache import AgentCache
 from omnigent.server.app import create_app
 from omnigent.server.auth import UnifiedAuthProvider
@@ -32,6 +34,7 @@ ROLE_PROFILES_ROUTE = "/v1/agent-tasks/roles/profiles"
 MANAGER_PROFILE_ROUTE = "/v1/agent-tasks/roles/manager:default/profile"
 CUSTODIAN_PROFILE_ROUTE = "/v1/agent-tasks/roles/custodian/profile"
 CUSTODIAN_SESSION_ROUTE = "/v1/agent-tasks/roles/custodian/session"
+MANAGERS_ROUTE = "/v1/agent-tasks/managers"
 WATCHERS_ROUTE = "/v1/agent-tasks/watchers"
 ALICE = "alice@example.com"
 BOB = "bob@example.com"
@@ -395,9 +398,8 @@ async def test_placements_start_the_custodian_session_that_the_role_route_reuses
     assert first.status_code == 200, first.text
     assert (first.json()["created"], second.json()["created"]) == (True, False)
     assert second.json()["session_id"] == first.json()["session_id"]
-    # The move started a new custodian at the new workspace before the route asked.
     assert moved.json()["created"] is False
-    assert moved.json()["session_id"] != first.json()["session_id"]
+    assert moved.json()["session_id"] == first.json()["session_id"]
     assert manager.status_code == 400
     session = SqlAlchemyConversationStore(db_uri).get_conversation(moved.json()["session_id"])
     assert session is not None
@@ -407,6 +409,86 @@ async def test_placements_start_the_custodian_session_that_the_role_route_reuses
         host_id,
         "/Users/alice/hub",
     )
+
+
+async def test_a_new_placement_takes_the_managers_and_the_custodian_along(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, db_uri: str
+) -> None:
+    host_id = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+    other_host_id = "9e8d7c6b5a4f30211203f4a5b6c7d8e9"
+
+    async def canonical_workspace(**kwargs: object) -> str:
+        return str(kwargs["workspace"])
+
+    monkeypatch.setattr(
+        user_settings, "validate_uploaded_bundle_host_workspace", canonical_workspace
+    )
+    agents = SqlAlchemyAgentStore(db_uri)
+    for name in ("onih-pmv2", "onih-custodian"):
+        agents.create(uuid.uuid4().hex, name, f"bundles/{name}.tar.gz")
+    await client.put(
+        GLOBALHUB_ROUTE, json={"host_id": host_id, "workspace": "/Users/alice/globalhub"}
+    )
+    created = await client.post(MANAGERS_ROUTE, json={"description": "Storage work"})
+    custodian = await client.post(CUSTODIAN_SESSION_ROUTE)
+
+    moved = await client.put(
+        GLOBALHUB_ROUTE, json={"host_id": other_host_id, "workspace": "/home/alice/hub"}
+    )
+    listed = await client.get(MANAGERS_ROUTE)
+    custodian_after = await client.post(CUSTODIAN_SESSION_ROUTE)
+
+    assert created.status_code == 200, created.text
+    assert moved.status_code == 200, moved.text
+    [manager] = listed.json()["data"]
+    assert (manager["conversation_id"], manager["host_id"], manager["workspace"]) == (
+        created.json()["conversation_id"],
+        other_host_id,
+        "/home/alice/hub",
+    )
+    assert (custodian_after.json()["created"], custodian_after.json()["session_id"]) == (
+        False,
+        custodian.json()["session_id"],
+    )
+    session = SqlAlchemyConversationStore(db_uri).get_conversation(custodian.json()["session_id"])
+    assert session is not None
+    assert (session.host_id, session.workspace) == (other_host_id, "/home/alice/hub")
+
+
+async def test_a_moving_session_stops_its_runner_only_on_an_online_host(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stopped: list[tuple[str, str, str]] = []
+
+    async def stop_host_runner(
+        session_id: str, host_id: str, runner_id: str, host_registry: object
+    ) -> bool:
+        stopped.append((session_id, host_id, runner_id))
+        return True
+
+    monkeypatch.setattr(user_settings, "_stop_session_host_runner", stop_host_runner)
+    registry = SimpleNamespace(get=lambda host_id: object() if host_id == "online" else None)
+    sessions = [
+        Conversation(
+            id=session_id,
+            created_at=0,
+            updated_at=0,
+            root_conversation_id=session_id,
+            host_id=host_id,
+            runner_id=runner_id,
+        )
+        for session_id, host_id, runner_id in (
+            ("running", "online", "runner-1"),
+            ("unreachable", "offline", "runner-2"),
+            ("idle", "online", None),
+        )
+    ]
+
+    for session in sessions:
+        await user_settings._runner_stopper(registry)(session)
+        await user_settings._runner_stopper(None)(session)
+
+    assert stopped == [("running", "online", "runner-1")]
 
 
 async def test_info_advertises_capability(client: httpx.AsyncClient) -> None:

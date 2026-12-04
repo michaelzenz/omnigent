@@ -16,14 +16,17 @@ from omnigent.agent_tasks.role_sessions import (
     ensure_role_session,
     ensure_watcher_session,
     is_role_session_current,
+    move_role_sessions,
 )
 from omnigent.agent_tasks.roles import (
     BROKER_ROLE_KEY,
+    CUSTODIAN_ROLE_KEY,
     MANAGER_ROLE_KEY,
     BuiltinRole,
     builtin_role,
 )
 from omnigent.agent_tasks.session_labels import BROKER_ROLE_VALUE, ROLE_LABEL, WATCHER_ROLE_VALUE
+from omnigent.entities import Conversation
 from omnigent.errors import ErrorCode, OmnigentError
 from omnigent.stores.agent_store.sqlalchemy_store import SqlAlchemyAgentStore
 from omnigent.stores.conversation_store.sqlalchemy_store import SqlAlchemyConversationStore
@@ -37,6 +40,7 @@ ALICE = "alice@example.com"
 PLACEMENT = GlobalHubPlacement(
     host_id="0f1e2d3c4b5a69788796a5b4c3d2e1f0", workspace="/Users/alice/globalhub"
 )
+MOVED = GlobalHubPlacement(host_id="9e8d7c6b5a4f30211203f4a5b6c7d8e9", workspace="/home/alice/hub")
 
 
 @pytest.fixture()
@@ -55,6 +59,12 @@ def stores(db_uri: str) -> RoleSessionStores:
 
 def _broker() -> BuiltinRole:
     role = builtin_role(BROKER_ROLE_KEY)
+    assert role is not None
+    return role
+
+
+def _custodian() -> BuiltinRole:
+    role = builtin_role(CUSTODIAN_ROLE_KEY)
     assert role is not None
     return role
 
@@ -89,7 +99,7 @@ async def test_ensure_creates_one_owned_session_per_user_and_role(
     assert stores.conversation_store.get_session_owner(session.id, owner_only=True) == ALICE
 
 
-@pytest.mark.parametrize("change", ["deleted", "archived", "moved"])
+@pytest.mark.parametrize("change", ["deleted", "archived"])
 async def test_ensure_replaces_a_session_the_user_can_no_longer_use(
     stores: RoleSessionStores, change: str
 ) -> None:
@@ -98,19 +108,129 @@ async def test_ensure_replaces_a_session_the_user_can_no_longer_use(
     old, _ = await ensure_role_session(_broker(), user_id=ALICE, stores=stores)
     if change == "deleted":
         await stores.conversation_store.delete_conversation(old.id)
-    elif change == "archived":
-        stores.conversation_store.update_conversation(old.id, archived=True)
     else:
-        moved = GlobalHubPlacement(host_id=PLACEMENT.host_id, workspace="/Users/alice/elsewhere")
-        settings.save_globalhub_placement(moved, user_id=ALICE)
+        stores.conversation_store.update_conversation(old.id, archived=True)
 
     new, created = await ensure_role_session(_broker(), user_id=ALICE, stores=stores)
 
     assert created is True
     assert new.id != old.id
     assert settings.get_globalhub_role_session(BROKER_ROLE_KEY, user_id=ALICE) == new.id
-    expected_workspace = "/Users/alice/elsewhere" if change == "moved" else PLACEMENT.workspace
-    assert new.workspace == expected_workspace
+    assert new.workspace == PLACEMENT.workspace
+
+
+async def test_ensure_moves_the_recorded_session_when_globalhub_moves(
+    stores: RoleSessionStores, db_uri: str
+) -> None:
+    settings = stores.user_settings_store
+    watchers = SqlAlchemyWatcherStore(db_uri)
+    watcher = watchers.create(uuid.uuid4().hex, owner_user_id=ALICE, name="PR watcher")
+    settings.save_globalhub_placement(PLACEMENT, user_id=ALICE)
+    broker, _ = await ensure_role_session(_broker(), user_id=ALICE, stores=stores)
+    watcher_session, _ = await ensure_watcher_session(
+        watcher.id, user_id=ALICE, stores=stores, watchers=watchers
+    )
+    stores.conversation_store.set_runner_id(broker.id, "runner-on-old-host")
+    settings.save_globalhub_placement(MOVED, user_id=ALICE)
+
+    moved_broker, broker_created = await ensure_role_session(
+        _broker(), user_id=ALICE, stores=stores
+    )
+    moved_watcher, watcher_created = await ensure_watcher_session(
+        watcher.id, user_id=ALICE, stores=stores, watchers=watchers
+    )
+
+    assert (broker_created, watcher_created) == (False, False)
+    assert (moved_broker.id, moved_watcher.id) == (broker.id, watcher_session.id)
+    for session in (moved_broker, moved_watcher):
+        assert (session.host_id, session.workspace, session.runner_id) == (
+            MOVED.host_id,
+            MOVED.workspace,
+            None,
+        )
+    assert settings.get_globalhub_role_session(BROKER_ROLE_KEY, user_id=ALICE) == broker.id
+
+
+async def test_moving_globalhub_takes_every_role_session_along(
+    stores: RoleSessionStores, db_uri: str
+) -> None:
+    settings = stores.user_settings_store
+    managers = SqlAlchemyManagerStore(db_uri)
+    watchers = SqlAlchemyWatcherStore(db_uri)
+    watcher = watchers.create(uuid.uuid4().hex, owner_user_id=ALICE, name="PR watcher")
+    settings.save_globalhub_placement(PLACEMENT, user_id=ALICE)
+    broker, _ = await ensure_role_session(_broker(), user_id=ALICE, stores=stores)
+    custodian, _ = await ensure_role_session(_custodian(), user_id=ALICE, stores=stores)
+    watcher_session, _ = await ensure_watcher_session(
+        watcher.id, user_id=ALICE, stores=stores, watchers=watchers
+    )
+    manager_role = builtin_role(MANAGER_ROLE_KEY)
+    assert manager_role is not None
+    pinned_host = GlobalHubPlacement(
+        host_id="a1b2c3d4e5f60718293a4b5c6d7e8f90", workspace="/home/alice"
+    )
+    manager_session, archived_session = [
+        create_role_session(
+            manager_role, user_id=ALICE, placement=placement, title=title, stores=stores
+        )
+        for placement, title in ((pinned_host, "Storage"), (PLACEMENT, "Former manager"))
+    ]
+    manager = managers.create(
+        uuid.uuid4().hex,
+        owner_user_id=ALICE,
+        title="Storage",
+        conversation_id=manager_session.id,
+        host_id=pinned_host.host_id,
+        workspace=pinned_host.workspace,
+    )
+    managers.create(
+        uuid.uuid4().hex,
+        owner_user_id=ALICE,
+        title="Former manager",
+        conversation_id=archived_session.id,
+    )
+    stores.conversation_store.update_conversation(archived_session.id, archived=True)
+    for session in (broker, manager_session):
+        stores.conversation_store.set_runner_id(session.id, f"runner-{session.id}")
+    settings.save_globalhub_placement(MOVED, user_id=ALICE)
+    stopped: list[tuple[str, str | None, str | None]] = []
+
+    async def stop_runner(session: Conversation) -> None:
+        stopped.append((session.id, session.host_id, session.runner_id))
+
+    moved = await move_role_sessions(
+        MOVED,
+        user_id=ALICE,
+        stores=stores,
+        managers=managers,
+        watchers=watchers,
+        stop_runner=stop_runner,
+    )
+    again = await move_role_sessions(
+        MOVED, user_id=ALICE, stores=stores, managers=managers, watchers=watchers
+    )
+
+    moved_ids = {broker.id, custodian.id, watcher_session.id, manager_session.id}
+    assert {session.id for session in moved} == moved_ids
+    for session_id in moved_ids:
+        session = stores.conversation_store.get_conversation(session_id)
+        assert session is not None
+        assert (session.host_id, session.workspace, session.runner_id) == (
+            MOVED.host_id,
+            MOVED.workspace,
+            None,
+        )
+    assert sorted(stopped) == sorted(
+        [
+            (broker.id, PLACEMENT.host_id, f"runner-{broker.id}"),
+            (manager_session.id, pinned_host.host_id, f"runner-{manager_session.id}"),
+        ]
+    )
+    unpinned = managers.get(manager.id, owner_user_id=ALICE)
+    assert unpinned is not None and (unpinned.host_id, unpinned.workspace) == (None, None)
+    left = stores.conversation_store.get_conversation(archived_session.id)
+    assert left is not None and left.workspace == PLACEMENT.workspace
+    assert again == []
 
 
 async def test_only_a_roles_current_session_takes_its_messages(
@@ -141,12 +261,11 @@ async def test_only_a_roles_current_session_takes_its_messages(
     before = [current(session.id) for session in (broker, owned, unowned, plain)]
     for_bob = current(broker.id, user_id="bob@example.com")
     stores.conversation_store.update_conversation(owned.id, archived=True)
-    moved = GlobalHubPlacement(host_id=PLACEMENT.host_id, workspace="/Users/alice/elsewhere")
-    settings.save_globalhub_placement(moved, user_id=ALICE)
+    settings.save_globalhub_placement(MOVED, user_id=ALICE)
 
     assert before == [True, True, False, False]
     assert for_bob is False
-    assert (current(broker.id), current(owned.id)) == (False, False)
+    assert (current(broker.id), current(owned.id)) == (True, False)
 
 
 async def test_a_watcher_gets_its_own_session_until_it_is_archived(
