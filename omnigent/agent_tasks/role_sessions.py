@@ -185,8 +185,8 @@ async def move_role_sessions(
 ) -> list[Conversation]:
     """Move all of the user's role sessions to the GlobalHub host and workspace.
 
-    Covers the broker, the custodian, each watcher and each manager, and clears
-    each manager's own host and workspace, so that all roles run on one host.
+    Covers the broker, the custodian, each watcher and each manager, so that
+    all roles run on one host.
 
     :param placement: The user's GlobalHub host and workspace.
     :param user_id: The owner, or ``None`` in single-user mode.
@@ -205,8 +205,6 @@ async def move_role_sessions(
         if stop_runner is not None and session.runner_id is not None:
             await stop_runner(session)
         moved.append(await asyncio.to_thread(_move_session, session.id, placement, stores))
-    if managers is not None:
-        await asyncio.to_thread(_clear_manager_placements, managers, user_id)
     return moved
 
 
@@ -374,12 +372,6 @@ def _sessions_off_placement(
         for session in sessions
         if session is not None and not _on_placement(session, placement)
     ]
-
-
-def _clear_manager_placements(managers: ManagerStore, user_id: str | None) -> None:
-    for manager in managers.list(owner_user_id=user_id):
-        if manager.host_id is not None or manager.workspace is not None:
-            managers.update(manager.id, owner_user_id=user_id, host_id=None, workspace=None)
 
 
 def _ensure_role_session(

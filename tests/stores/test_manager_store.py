@@ -17,7 +17,6 @@ from omnigent.stores.task_store.sqlalchemy_store import SqlAlchemyTaskStore
 
 ALICE = "alice@example.com"
 BOB = "bob@example.com"
-HOST_ID = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
 PR = "https://example.com/example-org/repo/pull/12"
 NOW = 1_800_000_000
 # Creation order ties on the one-second created_at, then falls back to id.
@@ -62,32 +61,18 @@ def test_get_by_conversation_id_is_owner_scoped(store: SqlAlchemyManagerStore) -
 
 def test_update_changes_only_the_given_fields(store: SqlAlchemyManagerStore) -> None:
     session_id = uuid.uuid4().hex
-    manager_id = _create(
-        store,
-        "Storage",
-        conversation_id=session_id,
-        host_id=HOST_ID,
-        workspace="/Users/alice/storage",
-    )
+    manager_id = _create(store, "Storage", conversation_id=session_id)
 
     described = store.update(manager_id, owner_user_id=ALICE, description="Storage services")
-    detached = store.update(
-        manager_id, owner_user_id=ALICE, conversation_id=None, host_id=None, workspace=None
-    )
+    detached = store.update(manager_id, owner_user_id=ALICE, conversation_id=None)
 
     assert described is not None
-    assert (described.description, described.conversation_id, described.host_id) == (
+    assert (described.description, described.conversation_id) == (
         "Storage services",
         session_id,
-        HOST_ID,
     )
     assert detached is not None
-    assert (
-        detached.description,
-        detached.conversation_id,
-        detached.host_id,
-        detached.workspace,
-    ) == ("Storage services", None, None, None)
+    assert (detached.description, detached.conversation_id) == ("Storage services", None)
     assert store.update(manager_id, owner_user_id=BOB, title="Taken") is None
 
 

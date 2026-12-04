@@ -1026,10 +1026,6 @@ class SqlManager(OmnigentBase):
     :param title: Title of the manager's session.
     :param description: The scope the manager owns, written by the manager
         itself; empty until it writes one.
-    :param host_id: Host the manager's session runs on, or ``None`` for the
-        owner's GlobalHub host.
-    :param workspace: Workspace on that host, or ``None`` for the owner's
-        GlobalHub workspace.
     :param created_at: Unix epoch seconds at row creation.
     :param updated_at: Unix epoch seconds of the last change.
     """
@@ -1049,8 +1045,6 @@ class SqlManager(OmnigentBase):
     owner_user_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     title: Mapped[str] = mapped_column(String(256), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
-    host_id: Mapped[str | None] = mapped_column(Uuid16(), nullable=True)
-    workspace: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[int] = mapped_column(Integer, nullable=False)
     updated_at: Mapped[int] = mapped_column(Integer, nullable=False)
 

@@ -129,8 +129,6 @@ def test_a_managers_turn_context_is_its_record_and_live_roster(db_uri: str) -> N
         owner_user_id=ALICE,
         title="Docs",
         conversation_id=OTHER_SESSION_ID,
-        host_id="3c4b5a69788796a5b4c3d2e1f00f1e2d",
-        workspace="/srv/docs",
     )
 
     def task(title: str, **fields: str) -> str:
@@ -142,7 +140,7 @@ def test_a_managers_turn_context_is_its_record_and_live_roster(db_uri: str) -> N
             **fields,
         ).id
 
-    def record(manager: Manager, *placement: str) -> list[str]:
+    def record(manager: Manager, description: str) -> list[str]:
         def utc(epoch_seconds: int) -> str:
             return datetime.fromtimestamp(epoch_seconds, tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -150,7 +148,7 @@ def test_a_managers_turn_context_is_its_record_and_live_roster(db_uri: str) -> N
             f"Manager: {manager.title}",
             f"Manager id: {manager.id}",
             f"Session id: {manager.conversation_id}",
-            *placement,
+            description,
             f"Owner: {ALICE}",
             f"Created: {utc(manager.created_at)}; updated: {utc(manager.updated_at)}",
         ]
@@ -167,12 +165,7 @@ def test_a_managers_turn_context_is_its_record_and_live_roster(db_uri: str) -> N
     assert context(_manager(), ALICE) == "\n".join(
         [
             "[Task roster]",
-            *record(
-                storage,
-                "Description: S3 client retries.\n  Route storage events here.",
-                "Host: your GlobalHub host",
-                "Workspace: your GlobalHub workspace",
-            ),
+            *record(storage, "Description: S3 client retries.\n  Route storage events here."),
             "Live tasks: 2 (full at 50)",
             f"{noted} — S3 retries (active)",
             "  Note: PR 12 in example-org/repo.",
@@ -183,12 +176,7 @@ def test_a_managers_turn_context_is_its_record_and_live_roster(db_uri: str) -> N
     assert context(_manager(), ALICE, OTHER_SESSION_ID) == "\n".join(
         [
             "[Task roster]",
-            *record(
-                docs,
-                "Description: (none yet)",
-                "Host: 3c4b5a69788796a5b4c3d2e1f00f1e2d",
-                "Workspace: /srv/docs",
-            ),
+            *record(docs, "Description: (none yet)"),
             "Live tasks: 0 (full at 50)",
         ]
     )

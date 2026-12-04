@@ -35,8 +35,6 @@ class ManagerStore(ABC):
         title: str,
         description: str = "",
         conversation_id: str | None = None,
-        host_id: str | None = None,
-        workspace: str | None = None,
     ) -> Manager:
         """
         Insert a manager.
@@ -46,9 +44,6 @@ class ManagerStore(ABC):
         :param title: Title of the manager's session.
         :param description: The scope the manager owns.
         :param conversation_id: The manager's session, when it already exists.
-        :param host_id: Host override, or ``None`` for the owner's GlobalHub host.
-        :param workspace: Workspace override, or ``None`` for the owner's
-            GlobalHub workspace.
         :returns: The new manager.
         """
 
@@ -75,15 +70,13 @@ class ManagerStore(ABC):
         title: str | None = None,
         description: str | None = None,
         conversation_id: str | None = UNSET,
-        host_id: str | None = UNSET,
-        workspace: str | None = UNSET,
     ) -> Manager | None:
         """
         Change the given fields of the owner's manager.
 
-        ``None`` leaves ``title`` and ``description`` as they are. The other
-        fields take ``None`` as a value and use :data:`UNSET` to stay as they
-        are. A change stamps ``updated_at``.
+        ``None`` leaves ``title`` and ``description`` as they are.
+        ``conversation_id`` takes ``None`` as a value and uses :data:`UNSET` to
+        stay as it is. A change stamps ``updated_at``.
 
         :returns: The updated manager, or ``None`` when missing or someone else's.
         """

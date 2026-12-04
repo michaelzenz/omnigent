@@ -109,15 +109,13 @@ def _roster_text(manager: Manager, tasks: Sequence[Task]) -> str:
 
 
 def _manager_lines(manager: Manager) -> list[str]:
-    """The manager's own record; empty placement means the owner's GlobalHub host."""
+    """The manager's own record."""
     description = manager.description.strip() or "(none yet)"
     lines = [
         f"Manager: {manager.title}",
         f"Manager id: {manager.id}",
         f"Session id: {manager.conversation_id}",
         "Description: " + "\n  ".join(description.splitlines()),
-        f"Host: {manager.host_id or 'your GlobalHub host'}",
-        f"Workspace: {manager.workspace or 'your GlobalHub workspace'}",
     ]
     if manager.owner_user_id:
         lines.append(f"Owner: {manager.owner_user_id}")

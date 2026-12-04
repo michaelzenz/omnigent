@@ -36,8 +36,6 @@ def _to_entity(row: SqlManager) -> Manager:
         created_at=row.created_at,
         updated_at=row.updated_at,
         conversation_id=row.conversation_id,
-        host_id=row.host_id,
-        workspace=row.workspace,
     )
 
 
@@ -85,8 +83,6 @@ class SqlAlchemyManagerStore(ManagerStore):
         title: str,
         description: str = "",
         conversation_id: str | None = None,
-        host_id: str | None = None,
-        workspace: str | None = None,
     ) -> Manager:
         """Insert a manager."""
         now = now_epoch()
@@ -99,8 +95,6 @@ class SqlAlchemyManagerStore(ManagerStore):
                 owner_user_id=owner_user_id,
                 title=title,
                 description=description,
-                host_id=host_id,
-                workspace=workspace,
                 created_at=now,
                 updated_at=now,
             )
@@ -144,8 +138,6 @@ class SqlAlchemyManagerStore(ManagerStore):
         title: str | None = None,
         description: str | None = None,
         conversation_id: str | None = UNSET,
-        host_id: str | None = UNSET,
-        workspace: str | None = UNSET,
     ) -> Manager | None:
         """Change the given fields of the owner's manager."""
         changes: dict[str, Any] = {
@@ -153,15 +145,8 @@ class SqlAlchemyManagerStore(ManagerStore):
             for field, value in (("title", title), ("description", description))
             if value is not None
         }
-        changes.update(
-            (field, value)
-            for field, value in (
-                ("conversation_id", conversation_id),
-                ("host_id", host_id),
-                ("workspace", workspace),
-            )
-            if value is not UNSET
-        )
+        if conversation_id is not UNSET:
+            changes["conversation_id"] = conversation_id
 
         def write(session: Session) -> Manager | None:
             require_active_account(session, owner_user_id)

@@ -166,22 +166,20 @@ async def test_moving_globalhub_takes_every_role_session_along(
     )
     manager_role = builtin_role(MANAGER_ROLE_KEY)
     assert manager_role is not None
-    pinned_host = GlobalHubPlacement(
+    other_host = GlobalHubPlacement(
         host_id="a1b2c3d4e5f60718293a4b5c6d7e8f90", workspace="/home/alice"
     )
     manager_session, archived_session = [
         create_role_session(
             manager_role, user_id=ALICE, placement=placement, title=title, stores=stores
         )
-        for placement, title in ((pinned_host, "Storage"), (PLACEMENT, "Former manager"))
+        for placement, title in ((other_host, "Storage"), (PLACEMENT, "Former manager"))
     ]
-    manager = managers.create(
+    managers.create(
         uuid.uuid4().hex,
         owner_user_id=ALICE,
         title="Storage",
         conversation_id=manager_session.id,
-        host_id=pinned_host.host_id,
-        workspace=pinned_host.workspace,
     )
     managers.create(
         uuid.uuid4().hex,
@@ -223,11 +221,9 @@ async def test_moving_globalhub_takes_every_role_session_along(
     assert sorted(stopped) == sorted(
         [
             (broker.id, PLACEMENT.host_id, f"runner-{broker.id}"),
-            (manager_session.id, pinned_host.host_id, f"runner-{manager_session.id}"),
+            (manager_session.id, other_host.host_id, f"runner-{manager_session.id}"),
         ]
     )
-    unpinned = managers.get(manager.id, owner_user_id=ALICE)
-    assert unpinned is not None and (unpinned.host_id, unpinned.workspace) == (None, None)
     left = stores.conversation_store.get_conversation(archived_session.id)
     assert left is not None and left.workspace == PLACEMENT.workspace
     assert again == []

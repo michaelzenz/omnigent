@@ -98,10 +98,6 @@ class Manager:
     :param updated_at: Unix epoch seconds of the last change.
     :param conversation_id: The manager's current session, or ``None`` while it
         has none.
-    :param host_id: Host the manager's session runs on, or ``None`` for the
-        owner's GlobalHub host.
-    :param workspace: Workspace on that host, or ``None`` for the owner's
-        GlobalHub workspace.
     """
 
     id: str
@@ -111,8 +107,6 @@ class Manager:
     created_at: int
     updated_at: int
     conversation_id: str | None = None
-    host_id: str | None = None
-    workspace: str | None = None
 
 
 @dataclass
