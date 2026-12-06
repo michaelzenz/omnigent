@@ -1863,7 +1863,7 @@ def test_ensure_default_agents_seeds_onih_role_profiles(
     assert spec.executor.config.get("system_prompt_mode") == "replace"
     assert spec.instructions and spec.instructions.strip()
     assert spec.executor.model
-    assert spec.executor.config.get("history_window_turns") == 2
+    assert spec.executor.config.get("history_window_turns") == 3
     assert spec.executor.config.get("context_files") is False
     assert spec.allowed_builtin_tools is not None
     shell = {"bash"} if name == "onih-watcher" else set()
