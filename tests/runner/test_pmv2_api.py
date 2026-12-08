@@ -8,6 +8,9 @@ import pytest
 
 from omnigent.runner.identity import ORCHESTRATION_SOURCE_HEADER
 from omnigent.runner.pmv2_api import execute_pmv2_api, execute_pmv2_manual, execute_pmv2_read
+from omnigent.runner.tool_dispatch import build_native_relay_tool_schemas
+from omnigent.spec.parser import parse_tool_groups
+from omnigent.spec.types import AgentSpec
 
 SOURCE_ID = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
 
@@ -17,6 +20,22 @@ def test_the_manual_explains_the_board_and_how_to_read_it() -> None:
 
     assert manual.startswith("# pmv2: the GlobalHub board")
     assert 'pmv2_read(path="/v1/agent-tasks/board")' in manual
+
+
+def test_native_sessions_get_the_board_reads_but_not_the_board_writes() -> None:
+    every_agent = {
+        schema["name"] for schema in build_native_relay_tool_schemas(AgentSpec(spec_version=1))
+    }
+    opted_out = {
+        schema["name"]
+        for schema in build_native_relay_tool_schemas(
+            AgentSpec(spec_version=1, tool_groups=parse_tool_groups({"pmv2": False}, spawn=False))
+        )
+    }
+
+    assert {"pmv2_read", "pmv2_manual"} <= every_agent
+    assert "pmv2_api" not in every_agent
+    assert not {"pmv2_read", "pmv2_manual"} & opted_out
 
 
 def _client(requests: list[httpx.Request], response: httpx.Response) -> httpx.AsyncClient:

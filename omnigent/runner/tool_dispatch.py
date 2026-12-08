@@ -381,6 +381,7 @@ _CONVERSATION_SEARCH_TOOLS = frozenset({SearchConversationsTool.name()})
 _SESSION_DELETE_TOOLS = frozenset({SysSessionDeleteTool.name()})
 # GlobalHub board API, called as the calling session, and the board's manual.
 _PMV2_API_TOOLS = frozenset({Pmv2ApiTool.name(), Pmv2ReadTool.name(), Pmv2ManualTool.name()})
+_PMV2_READ_TOOLS = frozenset({Pmv2ReadTool.name(), Pmv2ManualTool.name()})
 # Opt-in publisher of the GlobalHub board's system notice, called as the calling session.
 _SYSTEM_NOTICE_TOOLS = frozenset({SystemNoticeTool.name()})
 # Opt-in tracker of a GlobalHub watcher, called as the watcher's session.
@@ -583,6 +584,7 @@ _NATIVE_RELAY_BUILTIN_TOOLS = (
     | _AGENT_TOOLS
     | _POLICY_TOOLS
     | _SCHEDULED_TASK_TOOLS
+    | _PMV2_READ_TOOLS
     | _JOURNAL_TOOLS
     | _USER_INBOX_TOOLS
     | _MEMORY_TOOLS
