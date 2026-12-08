@@ -20,20 +20,28 @@ sessions follow. This watcher covers the source types `slack.conversation` and
    in them that mention me.
 3. Group the messages that are left:
    - A message in a direct message or a group direct message belongs to its
-     conversation. Look at `is_im` and `is_mpim`: a group direct message has
-     an id that starts with `C`, as a channel does. Observe the conversation
-     with `source: "slack.conversation"`, `source_key` = the link of the
-     conversation, e.g. `https://<workspace>.slack.com/archives/<conversation
-     id>`, and the offset `latest` = the timestamp of its newest message.
+     conversation, also when it is a reply in a thread. Look at `is_im` and
+     `is_mpim`: a group direct message has an id that starts with `C`, as a
+     channel does. Observe the conversation with `source:
+     "slack.conversation"`, `source_key` =
+     `https://<workspace>.slack.com/archives/<conversation id>`, and the
+     offset `latest` = the timestamp of its newest message. A direct message
+     or a group direct message is always a `slack.conversation`, never a
+     `slack.thread`.
    - A message in a channel thread belongs to its thread: the `thread_ts` in
      the message link names it. Observe the thread with `source:
-     "slack.thread"`, `source_key` = the link of its first message, e.g.
+     "slack.thread"`, `source_key` =
      `https://<workspace>.slack.com/archives/<channel id>/p<thread_ts without
      the dot>`, and the offset `replies` = the timestamp of its newest reply.
      A mention outside a thread starts a thread: observe it the same way.
-   Build each link from the workspace domain of the search results, the same
-   way every time. A conversation or thread that you do not track yet is
-   news: set `announce: true` on it.
+   Write each `source_key` in exactly these forms:
+   - Always use the workspace host, `<workspace>.slack.com`, from the search
+     results. Never use the `<org>.enterprise.slack.com` host, also when a
+     search result links to it.
+   - Never use a bare conversation or channel id, e.g. `D0123456789`, as a
+     key.
+   A conversation or thread that you do not track yet is news: set
+   `announce: true` on it.
 4. Read what the searches miss: each channel, and each thread that I am not
    in, that `[Followed sources]` or `[Tracked items]` lists, e.g. a thread
    that a session follows. Read a channel's own messages since the cursor, and
