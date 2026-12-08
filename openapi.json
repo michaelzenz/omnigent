@@ -20985,7 +20985,7 @@
       },
       "UpdateAgentTaskRequest": {
         "additionalProperties": false,
-        "description": "Change fields of one of the caller's tasks; omitted fields keep their value.\n\n`manager_id: null` unassigns the task. Setting `state` also moves the\ntask on the board: `agent-resolved` to the end, any other state to the top.\n`has_update: true` flags news on the task, and its card shows a \"Has\nupdate\" badge; `false` clears the flag, as a click on the card does.\nNeither counts as a change of the task.",
+        "description": "Change fields of one of the caller's tasks; omitted fields keep their value.\n\n`manager_id: null` unassigns the task. Setting `state` to\n`agent-resolved` also moves the task to the end of the board; no other\nfield moves it.\n`has_update: true` flags news on the task, and its card shows a \"Has\nupdate\" badge; `false` clears the flag, as a click on the card does.\nNeither counts as a change of the task.",
         "properties": {
           "description": {
             "anyOf": [
@@ -25395,7 +25395,7 @@
         ]
       },
       "patch": {
-        "description": "Change fields of one of the caller's tasks.\n\nA change of `state` also moves the task on the board: `agent-resolved`\nto the end, any other state to the top so revived work surfaces. A\n`state` equal to the task's current state moves nothing. The manager\nof a live task follows its workers' sessions, so a new manager, an\narchived task or a revived one changes which manager follows them.",
+        "description": "Change fields of one of the caller's tasks.\n\nA change of `state` to `agent-resolved` moves the task to the end of\nthe board. No other change moves it. The manager of a live task follows\nits workers' sessions, so a new manager, an archived task or a revived\none changes which manager follows them.",
         "operationId": "update_task_v1_agent_tasks__task_id__patch",
         "parameters": [
           {

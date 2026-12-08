@@ -145,7 +145,9 @@ def test_a_session_that_only_follows_itself_reports_to_the_broker(hub: _Hub) -> 
     assert (event.state, event.target_session_id) == ("unrouted", None)
 
 
-def test_a_finished_turn_tops_the_sessions_open_tasks_and_wakes_idle_ones(hub: _Hub) -> None:
+def test_a_finished_turn_wakes_the_sessions_idle_tasks_and_keeps_the_board_order(
+    hub: _Hub,
+) -> None:
     session_id = hub.session()
     idle = hub.attach(session_id, state="idle")
     resolved = hub.attach(session_id, state="agent-resolved")
@@ -154,9 +156,9 @@ def test_a_finished_turn_tops_the_sessions_open_tasks_and_wakes_idle_ones(hub: _
     hub.reporter.report_turn_finished(session_id)
 
     assert [(task.id, task.state) for task in hub.board.tasks.list(owner_user_id=ALICE)] == [
-        (idle, "active"),
         (newest, "active"),
         (resolved, "agent-resolved"),
+        (idle, "active"),
     ]
 
 

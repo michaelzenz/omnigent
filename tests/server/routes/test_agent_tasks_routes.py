@@ -108,7 +108,7 @@ async def test_list_filters_by_state_manager_session_and_limit(
     assert len(await _board(auth_client, limit=1)) == 1
 
 
-async def test_state_changes_move_the_card_and_updates_stay_owner_scoped(
+async def test_only_a_resolution_moves_the_card_and_updates_stay_owner_scoped(
     auth_client: httpx.AsyncClient, db_uri: str
 ) -> None:
     manager_id, _ = _manager(db_uri)
@@ -122,10 +122,10 @@ async def test_state_changes_move_the_card_and_updates_stay_owner_scoped(
     await auth_client.patch(f"{ROUTE}/{three}", json={"description": "Done."}, headers=ALICE)
     assert await _board(auth_client) == ["two", "one", "three"]
     await auth_client.patch(f"{ROUTE}/{three}", json={"state": "active"}, headers=ALICE)
-    assert await _board(auth_client) == ["three", "two", "one"]
+    assert await _board(auth_client) == ["two", "one", "three"]
     # The state it already has moves nothing.
     await auth_client.patch(f"{ROUTE}/{one}", json={"state": "active"}, headers=ALICE)
-    assert await _board(auth_client) == ["three", "two", "one"]
+    assert await _board(auth_client) == ["two", "one", "three"]
 
     unassigned = await auth_client.patch(
         f"{ROUTE}/{three}", json={"manager_id": None}, headers=ALICE

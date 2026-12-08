@@ -137,7 +137,7 @@ def test_move_to_board_end_keeps_live_tasks_above_resolved_ones(
     assert _rank(store, bob_task, BOB) == bob_rank
 
 
-def test_work_tops_an_open_task_and_wakes_an_idle_one(store: SqlAlchemyTaskStore) -> None:
+def test_work_wakes_an_idle_task_and_moves_no_task(store: SqlAlchemyTaskStore) -> None:
     resolved = _create(store, "resolved", state="agent-resolved")
     idle = _create(store, "idle", state="idle")
     _create(store, "newest")
@@ -147,7 +147,7 @@ def test_work_tops_an_open_task_and_wakes_an_idle_one(store: SqlAlchemyTaskStore
 
     assert woken is not None and (woken.state, woken.updated_at is not None) == ("active", True)
     assert kept is not None and (kept.state, kept.updated_at) == ("agent-resolved", None)
-    assert _board(store) == ["idle", "newest", "resolved"]
+    assert _board(store) == ["newest", "idle", "resolved"]
     assert store.record_work(idle, owner_user_id=BOB) is None
 
 
@@ -181,16 +181,15 @@ def test_quiet_active_tasks_turn_idle_in_every_workspace_and_keep_their_place(
 
 
 def test_board_moves_and_delete_are_owner_scoped(store: SqlAlchemyTaskStore) -> None:
-    bottom = _create(store, "bottom")
-    _create(store, "top")
+    _create(store, "bottom")
+    top = _create(store, "top")
 
-    assert store.move_to_board_top(bottom, owner_user_id=BOB) is None
-    store.move_to_board_top(bottom, owner_user_id=ALICE)
-    assert _board(store) == ["bottom", "top"]
-    # With no resolved tasks, the end is the very end.
-    store.move_to_board_end(bottom, owner_user_id=ALICE)
+    assert store.move_to_board_end(top, owner_user_id=BOB) is None
     assert _board(store) == ["top", "bottom"]
+    # With no resolved tasks, the end is the very end.
+    store.move_to_board_end(top, owner_user_id=ALICE)
+    assert _board(store) == ["bottom", "top"]
 
-    assert store.delete(bottom, owner_user_id=BOB) is False
-    assert store.delete(bottom, owner_user_id=ALICE) is True
-    assert _board(store) == ["top"]
+    assert store.delete(top, owner_user_id=BOB) is False
+    assert store.delete(top, owner_user_id=ALICE) is True
+    assert _board(store) == ["bottom"]

@@ -138,11 +138,10 @@ def create_agent_tasks_router(
     ) -> AgentTaskResponse:
         """Change fields of one of the caller's tasks.
 
-        A change of ``state`` also moves the task on the board: ``agent-resolved``
-        to the end, any other state to the top so revived work surfaces. A
-        ``state`` equal to the task's current state moves nothing. The manager
-        of a live task follows its workers' sessions, so a new manager, an
-        archived task or a revived one changes which manager follows them.
+        A change of ``state`` to ``agent-resolved`` moves the task to the end of
+        the board. No other change moves it. The manager of a live task follows
+        its workers' sessions, so a new manager, an archived task or a revived
+        one changes which manager follows them.
         """
         user_id = require_user(request, auth_provider)
         reassigns = "manager_id" in body.model_fields_set
@@ -168,7 +167,7 @@ def create_agent_tasks_router(
                 return task
             if task.state == "agent-resolved":
                 return tasks.move_to_board_end(task_id, owner_user_id=user_id)
-            return tasks.move_to_board_top(task_id, owner_user_id=user_id)
+            return task
 
         return _task_response(_require_task(await asyncio.to_thread(update)))
 

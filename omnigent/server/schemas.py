@@ -6967,8 +6967,9 @@ class CreateAgentTaskRequest(BaseModel):
 class UpdateAgentTaskRequest(BaseModel):
     """Change fields of one of the caller's tasks; omitted fields keep their value.
 
-    ``manager_id: null`` unassigns the task. Setting ``state`` also moves the
-    task on the board: ``agent-resolved`` to the end, any other state to the top.
+    ``manager_id: null`` unassigns the task. Setting ``state`` to
+    ``agent-resolved`` also moves the task to the end of the board; no other
+    field moves it.
     ``has_update: true`` flags news on the task, and its card shows a "Has
     update" badge; ``false`` clears the flag, as a click on the card does.
     Neither counts as a change of the task.

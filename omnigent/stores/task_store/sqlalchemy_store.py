@@ -295,7 +295,6 @@ class SqlAlchemyTaskStore(TaskStore):
                 return None
             if row.state in (_ACTIVE_CODE, _IDLE_CODE):
                 row.state = _ACTIVE_CODE
-                row.queue_rank = _rank_above_all(session, owner_user_id)
                 row.updated_at = now_epoch()
             return _to_entity(row)
 
@@ -322,19 +321,6 @@ class SqlAlchemyTaskStore(TaskStore):
         return run_write_transaction(
             self._session_immediate, "idle_quiet_tasks_in_all_workspaces", write
         )
-
-    def move_to_board_top(self, task_id: str, *, owner_user_id: str | None) -> Task | None:
-        """Move the owner's task to the top of their board, or return ``None``."""
-
-        def write(session: Session) -> Task | None:
-            require_active_account(session, owner_user_id)
-            row = _owned_row(session, task_id, owner_user_id)
-            if row is None:
-                return None
-            row.queue_rank = _rank_above_all(session, owner_user_id)
-            return _to_entity(row)
-
-        return run_write_transaction(self._session_immediate, "move_task_to_board_top", write)
 
     def move_to_board_end(self, task_id: str, *, owner_user_id: str | None) -> Task | None:
         """Move the owner's task toward the end of their board.

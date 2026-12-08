@@ -235,7 +235,6 @@ do. The roster shows each task's state:
   adds nothing new, for example when the worker only confirms the result.
 - When any other event shows new work on an `agent-resolved` task, such as a
   review, a new request or a reply, also send `"state": "active"`.
-- The PATCH moves a revived task back to the top of the board.
 
 **Flag only what needs the user.** The "Has update" badge on the task card is
 how the user sees which tasks need them. Send `"has_update": true` in this
@@ -485,9 +484,9 @@ now.
 worker turn for a week turns idle, and the next worker turn makes it active
 again.
 
-The board shows recent work first: a worker's finished turn moves its active
-or idle task to the top, and a `PATCH` moves a task only when its `state`
-changes: `agent-resolved` to the end, any other state to the top.
+The board keeps its order. A new task goes to the top, and a `PATCH` that sets
+`agent-resolved` moves a task to the end. Nothing else moves a task, except the
+user's "Move to queue end".
 
 Typical flow: create task (active) → work → `agent-resolved` when
  done → `active` again on new work → `agent-resolved` again when done.

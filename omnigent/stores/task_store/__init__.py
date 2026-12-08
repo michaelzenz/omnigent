@@ -155,8 +155,8 @@ class TaskStore(ABC):
         """
         Record work on the owner's task, e.g. a worker's finished turn.
 
-        An active or idle task becomes active, moves to the top of the board
-        and counts as changed now. A resolved or archived task stays as it is.
+        An active or idle task becomes active and counts as changed now; it
+        keeps its place on the board. A resolved or archived task stays as it is.
 
         :returns: The task, or ``None`` when missing or someone else's.
         """
@@ -173,10 +173,6 @@ class TaskStore(ABC):
             counts from its creation.
         :returns: How many tasks became idle.
         """
-
-    @abstractmethod
-    def move_to_board_top(self, task_id: str, *, owner_user_id: str | None) -> Task | None:
-        """Move the owner's task to the top of their board, or return ``None``."""
 
     @abstractmethod
     def move_to_board_end(self, task_id: str, *, owner_user_id: str | None) -> Task | None:

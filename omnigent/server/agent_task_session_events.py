@@ -8,7 +8,7 @@ e.g. of a task without a manager, and for other sessions only when the owner
 turned on reports of new sessions. Its deletion goes to whoever holds its waiting turn report. Role
 sessions, sub-agents and side chats do not report, and a user without a
 GlobalHub host gets no turn reports. A worker's finished turn also counts as
-work on its tasks, which moves an active or idle task to the top of the board.
+work on its tasks, which makes an idle task active; the task keeps its place.
 A session started for a task reports when its first message could not be sent.
 A deleted session's subscriptions, and the subscriptions to it, go with it. A
 clone that its source's owner makes follows the sources that its source follows;
