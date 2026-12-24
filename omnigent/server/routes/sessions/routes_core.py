@@ -4152,8 +4152,14 @@ def register_core_routes(
             items = [item for item in items if item.id not in hidden]
         if discovery_query is not None:
             from omnigent.server.session_discovery import discover
+            from omnigent.server.session_embeddings import EmbeddingUnavailable
 
-            matches = await discover(conversation_store, items[:100], discovery_query)
+            try:
+                matches = await discover(
+                    conversation_store, items[:100], discovery_query, request.app.state.session_embeddings
+                )
+            except EmbeddingUnavailable as exc:
+                raise HTTPException(503, "Session embedding service unavailable") from exc
             return JSONResponse({"matches": matches, "examined": len(items[:100])})
         result = PaginatedList(
             # Preserve FastAPI's SQLAlchemy-prefix label filtering without

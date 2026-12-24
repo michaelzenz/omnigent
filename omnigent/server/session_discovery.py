@@ -9,11 +9,12 @@ from collections.abc import Awaitable, Callable, Sequence
 from typing import TYPE_CHECKING, Any
 
 from omnigent.entities import ConversationItem, MessageData
-from omnigent.session_assets import asset_matches, extract_session_assets
+from omnigent.session_assets import asset_matches, discovery_text, extract_session_assets
 from omnigent.stores.conversation_store import ConversationStore
 
 if TYPE_CHECKING:
     from omnigent.server.schemas import SessionListItem
+    from omnigent.server.session_embeddings import SessionEmbeddings
 
 SUMMARY_INSTRUCTIONS = (
     "Write a single line of at most 180 characters. State the goal, latest outcome "
@@ -49,6 +50,7 @@ async def refresh_record(
     session_id: str,
     generate: Callable[[str], Awaitable[str | None]],
     enabled: Callable[[], bool],
+    embeddings: SessionEmbeddings | None = None,
 ) -> None:
     session = await asyncio.to_thread(store.get_conversation, session_id)
     if (
@@ -67,37 +69,65 @@ async def refresh_record(
     prompt = summary_prompt(page.data, previous.get("summary", ""))
     if not enabled():
         return
-    assets = extract_session_assets(page.data, previous.get("assets", []))
+    current_turn = []
+    for item in page.data:
+        current_turn.append(item)
+        if isinstance(item.data, MessageData) and item.data.role == "user":
+            break
+    assets = extract_session_assets(current_turn, previous.get("assets", []))
     summary = await generate(prompt) if prompt else None
     if not enabled() or (not summary and assets == previous.get("assets", [])):
         return
-    record = {
+    record: dict[str, Any] = {
         "position": session.next_position,
-        "summary": summary or previous.get("summary", ""),
+        "summary": discovery_text(summary) if summary else previous.get("summary", ""),
         "assets": assets,
     }
+    if embeddings and record["summary"]:
+        text = f"{session.title or ''}\n{record['summary']}"
+        try:
+            record.update(await embeddings.index(discovery_text(text), previous))
+        except Exception:
+            if enabled():
+                await asyncio.to_thread(
+                    store.save_discovery_record, session_id, session.next_position, json.dumps(record)
+                )
+            raise
+        if not enabled():
+            return
     await asyncio.to_thread(
         store.save_discovery_record, session_id, session.next_position, json.dumps(record)
     )
 
 
 async def discover(
-    store: ConversationStore, items: Sequence[SessionListItem], query: str
+    store: ConversationStore,
+    items: Sequence[SessionListItem],
+    query: str,
+    embeddings: SessionEmbeddings | None = None,
 ) -> list[dict[str, Any]]:
-    records = await asyncio.to_thread(store.discovery_records, [item.id for item in items])
-    terms = set(re.findall(r"[\w.-]+", query.casefold())[:20])
-    matches: list[tuple[int, dict[str, Any]]] = []
+    stored = await asyncio.to_thread(store.discovery_records, [item.id for item in items])
+    records = {key: json.loads(value) for key, value in stored.items()}
+    query = discovery_text(query)
+    if not query:
+        return []
+    scores = await embeddings.scores(query, records) if embeddings else {}
+    ignored = {"a", "an", "the", "is", "are", "has", "it", "to", "on", "of", "what", "how"}
+    terms = set(re.findall(r"\w+", query.casefold())[:20]) - ignored
+    matches: list[tuple[float, dict[str, Any]]] = []
     for item in items:
-        record = json.loads(records.get(item.id, "{}"))
+        record = records.get(item.id, {})
         summary = record.get("summary", "")
         assets = list(record.get("assets", []))
         if item.pull_request:
             assets.insert(0, item.pull_request.url)
         match = next((asset for asset in assets if asset_matches(asset, query)), None)
         text = " ".join([item.title or "", summary, *assets]).casefold()
-        score = (100 if match else 0) + sum(term in text for term in terms)
-        if not score:
+        hits = len(terms.intersection(re.findall(r"\w+", text)))
+        similarity = scores.get(item.id, 0.0)
+        if not match and not hits and similarity < 0.5:
             continue
+        score = (100 if match else 0) + hits / max(1, len(terms)) + max(0.0, similarity)
         matches.append(
             (
                 score,
@@ -106,6 +136,7 @@ async def discover(
                     "title": item.title,
                     "work_summary": summary,
                     "matched_asset": match,
+                    "similarity": round(similarity, 3) if item.id in scores else None,
                     "status": item.status,
                     "last_activity_at": item.updated_at,
                 },

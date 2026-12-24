@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from omnigent.entities.conversation import Conversation, ConversationItem
     from omnigent.runner.routing import RunnerRouter
     from omnigent.server.schemas import SessionEventInput
+    from omnigent.server.session_embeddings import SessionEmbeddings
 
 _logger = logging.getLogger(__name__)
 
@@ -316,6 +317,7 @@ class BackgroundSessionTitleCoordinator:
         user_instructions: UserTitleInstructionsResolver | None = None,
         turn_settle_seconds: float = 3.0,
         discovery_enabled: Callable[[], bool] = lambda: False,
+        embeddings: SessionEmbeddings | None = None,
     ) -> None:
         """
         :param additional_instructions: Server-configured title guidance.
@@ -335,6 +337,7 @@ class BackgroundSessionTitleCoordinator:
         self._user_instructions = user_instructions
         self._turn_settle_seconds = turn_settle_seconds
         self._discovery_enabled = discovery_enabled
+        self._embeddings = embeddings
         self._summary_requests: dict[tuple[int, str], BackgroundTitleRequest] = {}
         self._summary_tasks: dict[tuple[int, str], asyncio.Task[None]] = {}
         self._generation_slots = asyncio.Semaphore(max_concurrency)
@@ -475,8 +478,9 @@ class BackgroundSessionTitleCoordinator:
             and not conversation.parent_conversation_id
             and not conversation.side_chat_parent_id
             and _background_session_title_harness_supported(conversation.harness_override)
-            and len(self._summary_requests) < _MAX_PENDING_REFINEMENTS
         ):
+            if len(self._summary_requests) >= _MAX_PENDING_REFINEMENTS:
+                del self._summary_requests[next(iter(self._summary_requests))]
             self._summary_requests[key] = BackgroundTitleRequest(
                 session_id=conversation.id,
                 agent_id=conversation.agent_id,
@@ -495,7 +499,11 @@ class BackgroundSessionTitleCoordinator:
             async with self._generation_slots:
                 if self._discovery_enabled():
                     await session_discovery.refresh_record(
-                        self._conversation_store, request.session_id, generate, self._discovery_enabled
+                        self._conversation_store,
+                        request.session_id,
+                        generate,
+                        self._discovery_enabled,
+                        self._embeddings,
                     )
         except Exception as exc:
             _logger.warning("Could not summarize session %s (%s)", request.session_id, type(exc).__name__)

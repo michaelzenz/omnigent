@@ -113,6 +113,7 @@ from omnigent.runtime.harnesses.process_manager import HarnessProcessManager
 from omnigent.server import (
     github_pr_status,
     managed_host_keepalive,
+    session_embeddings,
     session_journal,
     session_live_state,
     session_pull_requests,
@@ -3189,10 +3190,15 @@ def create_app(
         agent_cache=agent_cache,
     )
     user_settings_store = open_user_settings_store(conversation_store)
+    embedding_endpoint = resolved_server_config.get("session_embedding_endpoint")
+    app.state.session_embeddings = (
+        session_embeddings.SessionEmbeddings(embedding_endpoint) if embedding_endpoint else None
+    )
     background_title_coordinator = BackgroundSessionTitleCoordinator(
         conversation_store,
         RunnerBackgroundTitleGenerator(runner_router),
         discovery_enabled=lambda: app.state.feature_flags.enabled(Feature.SESSION_DISCOVERY),
+        embeddings=app.state.session_embeddings,
         additional_instructions=title_instructions,
         user_instructions=(
             None

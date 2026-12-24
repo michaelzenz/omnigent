@@ -8169,9 +8169,14 @@ def _project_agent_list(
 async def _discover_sessions(
     args: _JsonObject, client: httpx.AsyncClient, caller: str
 ) -> str:
+    from omnigent.session_assets import discovery_text
+
     query = args.get("discovery_query")
     if not isinstance(query, str) or not query.strip() or len(query) > 512:
         return json.dumps({"error": "Provide a topic of 1 to 512 characters"})
+    query = discovery_text(query)
+    if not query:
+        return json.dumps({"error": "Provide a topic or public resource identifier"})
     limit = args.get("limit", 5)
     if type(limit) is not int or not 1 <= limit <= 10:
         return json.dumps({"error": "Discovery accepts a limit from 1 to 10"})
