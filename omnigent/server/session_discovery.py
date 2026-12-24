@@ -9,6 +9,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from typing import TYPE_CHECKING, Any
 
 from omnigent.entities import ConversationItem, MessageData
+from omnigent.session_assets import asset_matches, extract_session_assets
 from omnigent.stores.conversation_store import ConversationStore
 
 if TYPE_CHECKING:
@@ -64,12 +65,17 @@ async def refresh_record(
         return
     page = await asyncio.to_thread(store.list_items, session_id, limit=32, order="desc")
     prompt = summary_prompt(page.data, previous.get("summary", ""))
-    if not prompt or not enabled():
+    if not enabled():
         return
-    summary = await generate(prompt)
-    if not summary or not enabled():
+    assets = extract_session_assets(page.data, previous.get("assets", []))
+    summary = await generate(prompt) if prompt else None
+    if not enabled() or (not summary and assets == previous.get("assets", [])):
         return
-    record = {"position": session.next_position, "summary": summary}
+    record = {
+        "position": session.next_position,
+        "summary": summary or previous.get("summary", ""),
+        "assets": assets,
+    }
     await asyncio.to_thread(
         store.save_discovery_record, session_id, session.next_position, json.dumps(record)
     )
@@ -84,8 +90,12 @@ async def discover(
     for item in items:
         record = json.loads(records.get(item.id, "{}"))
         summary = record.get("summary", "")
-        text = f"{item.title or ''} {summary}".casefold()
-        score = sum(term in text for term in terms)
+        assets = list(record.get("assets", []))
+        if item.pull_request:
+            assets.insert(0, item.pull_request.url)
+        match = next((asset for asset in assets if asset_matches(asset, query)), None)
+        text = " ".join([item.title or "", summary, *assets]).casefold()
+        score = (100 if match else 0) + sum(term in text for term in terms)
         if not score:
             continue
         matches.append(
@@ -95,6 +105,7 @@ async def discover(
                     "session_id": item.id,
                     "title": item.title,
                     "work_summary": summary,
+                    "matched_asset": match,
                     "status": item.status,
                     "last_activity_at": item.updated_at,
                 },
