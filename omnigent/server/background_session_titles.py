@@ -27,6 +27,7 @@ from omnigent.runner.background_titles.service import (
     FOLLOW_USER_LANGUAGE_TITLE_INSTRUCTION,
     LEGACY_BACKGROUND_TITLE_INSTRUCTIONS_MAX_CHARS,
 )
+from omnigent.server import session_discovery
 from omnigent.server.scheduled import session_triggers
 from omnigent.server.scheduled.workflow_automations import saved_workflow_run_name
 from omnigent.stores.conversation_store import ConversationStore
@@ -314,6 +315,7 @@ class BackgroundSessionTitleCoordinator:
         additional_instructions: str | None = None,
         user_instructions: UserTitleInstructionsResolver | None = None,
         turn_settle_seconds: float = 3.0,
+        discovery_enabled: Callable[[], bool] = lambda: False,
     ) -> None:
         """
         :param additional_instructions: Server-configured title guidance.
@@ -332,6 +334,9 @@ class BackgroundSessionTitleCoordinator:
         self._additional_instructions = additional_instructions
         self._user_instructions = user_instructions
         self._turn_settle_seconds = turn_settle_seconds
+        self._discovery_enabled = discovery_enabled
+        self._summary_requests: dict[tuple[int, str], BackgroundTitleRequest] = {}
+        self._summary_tasks: dict[tuple[int, str], asyncio.Task[None]] = {}
         self._generation_slots = asyncio.Semaphore(max_concurrency)
         self._pending: set[asyncio.Task[Any]] = set()
         self._scheduled_session_ids: set[str] = set()
@@ -457,6 +462,44 @@ class BackgroundSessionTitleCoordinator:
                 )
             )
 
+    def prepare_summary(self, conversation: Conversation, enabled: bool) -> None:
+        if self._closed or not self._discovery_enabled():
+            return
+        key = (current_workspace_id(), conversation.id)
+        self._summary_requests.pop(key, None)
+        pending = self._summary_tasks.pop(key, None)
+        if pending:
+            pending.cancel()
+        if (
+            enabled
+            and not conversation.parent_conversation_id
+            and not conversation.side_chat_parent_id
+            and _background_session_title_harness_supported(conversation.harness_override)
+            and len(self._summary_requests) < _MAX_PENDING_REFINEMENTS
+        ):
+            self._summary_requests[key] = BackgroundTitleRequest(
+                session_id=conversation.id,
+                agent_id=conversation.agent_id,
+                harness_override=conversation.harness_override,
+                model_override=conversation.model_override,
+                additional_instructions=session_discovery.SUMMARY_INSTRUCTIONS,
+                prompt="",
+            )
+
+    async def _summarize(self, request: BackgroundTitleRequest) -> None:
+        async def generate(prompt: str) -> str | None:
+            return await self._generate_title(replace(request, prompt=prompt))
+
+        try:
+            await asyncio.sleep(self._turn_settle_seconds)
+            async with self._generation_slots:
+                if self._discovery_enabled():
+                    await session_discovery.refresh_record(
+                        self._conversation_store, request.session_id, generate, self._discovery_enabled
+                    )
+        except Exception as exc:
+            _logger.warning("Could not summarize session %s (%s)", request.session_id, type(exc).__name__)
+
     def turn_ended(self, session_id: str) -> None:
         """Refine a session's generated title from its first turn's reply.
 
@@ -466,6 +509,22 @@ class BackgroundSessionTitleCoordinator:
         by a user or automation are untouched.
         """
         key = (current_workspace_id(), session_id)
+        request = self._summary_requests.pop(key, None)
+        if request and not self._closed and self._discovery_enabled() and len(self._summary_tasks) < 64:
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                return
+            summary = loop.create_task(self._summarize(request))
+            self._summary_tasks[key] = summary
+            self._pending.add(summary)
+
+            def discard(completed: asyncio.Task[None]) -> None:
+                self._pending.discard(completed)
+                if self._summary_tasks.get(key) is completed:
+                    del self._summary_tasks[key]
+
+            summary.add_done_callback(discard)
         settling_idle_edge = self._settling_idle_edges.get(key)
         if settling_idle_edge is not None:
             settling_idle_edge.set()
@@ -670,6 +729,7 @@ class BackgroundSessionTitleCoordinator:
         """Cancel and drain pending title jobs during server shutdown."""
         self._closed = True
         self._pending_refinements.clear()
+        self._summary_requests.clear()
         self._settling_idle_edges.clear()
         pending = tuple(self._pending)
         for task in pending:
@@ -854,6 +914,8 @@ def prepare_background_session_title(
     enabled: bool = True,
 ) -> PendingBackgroundSessionTitle | None:
     """Prepare a guarded first-turn title attempt for a top-level session."""
+    if coordinator is not None:
+        coordinator.prepare_summary(conversation, enabled)
     if (
         not enabled
         or coordinator is None

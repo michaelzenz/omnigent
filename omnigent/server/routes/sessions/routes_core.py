@@ -3821,6 +3821,9 @@ def register_core_routes(
         order: str = Query(default="desc", pattern="^(asc|desc)$"),
         sort_by: str = Query(default="created_at", pattern="^(created_at|updated_at)$"),
         search_query: str | None = Query(default=None),
+        discovery_query: str | None = Query(
+            default=None, min_length=1, max_length=512, include_in_schema=False
+        ),
         search_scope: str = Query(default="all", pattern="^(all|title|content)$"),
         include_archived: bool = Query(default=False),
         kind: str = Query(default="default", pattern="^(default|sub_agent|any)$"),
@@ -3913,6 +3916,11 @@ def register_core_routes(
         after = after or None
         before = before or None
         normalized_query = search_query if search_query else None
+        if discovery_query is not None:
+            if not request.app.state.feature_flags.enabled(Feature.SESSION_DISCOVERY):
+                raise HTTPException(404, "Session discovery is disabled")
+            if visibility != "mine" or kind != "default" or expand_families or limit > 100:
+                raise HTTPException(400, "Search at most 100 of your own sessions")
         # Map the visibility filter to store-level ACL params.
         # "mine": only sessions the caller owns — no accessible_by needed
         #   because owner-level implies access.
@@ -4142,6 +4150,11 @@ def register_core_routes(
                 request.app.state.agent_session_scope.hidden_ids, request, listed
             )
             items = [item for item in items if item.id not in hidden]
+        if discovery_query is not None:
+            from omnigent.server.session_discovery import discover
+
+            matches = await discover(conversation_store, items[:100], discovery_query)
+            return JSONResponse({"matches": matches, "examined": len(items[:100])})
         result = PaginatedList(
             # Preserve FastAPI's SQLAlchemy-prefix label filtering without
             # recursively re-encoding every field of these JSON-ready rows.

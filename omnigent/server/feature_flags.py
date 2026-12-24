@@ -37,6 +37,7 @@ class Feature(StrEnum):
 
     SANDBOX_PROFILES = "sandbox_profiles"
     DAYTONA_SNAPSHOT_REACTIVATION = "daytona_snapshot_reactivation"
+    SESSION_DISCOVERY = "session_discovery"
     SESSION_ORCHESTRATION = "session_orchestration"
     CHILD_QUESTIONS_TO_PARENT = "child_questions_to_parent"
     SCRIPTED_SESSIONS = "scripted_sessions"
@@ -232,6 +233,13 @@ FEATURE_DEFINITIONS: tuple[FeatureDefinition, ...] = (
         description="Sandbox profile discovery, configuration and launch selection",
         owner="server",
         review_by_release="0.22.0",
+    ),
+    FeatureDefinition(
+        feature=Feature.SESSION_DISCOVERY,
+        description="Generate short work summaries and search the owner's recent sessions",
+        owner="server",
+        review_by_release="0.34.0",
+        frontend_visible=False,
     ),
     FeatureDefinition(
         feature=Feature.SESSION_ORCHESTRATION,

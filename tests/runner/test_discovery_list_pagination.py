@@ -1576,3 +1576,22 @@ async def test_sys_session_list_created_by_this_session_accepts_a_legacy_plain_c
 
     assert listed == ["conv_1201"]
     assert requests[0]["after"] == "token-conv_0999"
+
+
+@pytest.mark.asyncio
+async def test_session_discovery_limits_results_and_excludes_caller() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/sessions"
+        assert request.url.params["visibility"] == "mine"
+        assert request.url.params["sort_by"] == "updated_at"
+        assert request.url.params["discovery_query"] == "release"
+        rows = [{"session_id": name} for name in ("conv_caller", "one", "two")]
+        return httpx.Response(200, json={"matches": rows, "examined": 3})
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url="http://server"
+    ) as client:
+        result = await _call_session(client, {"discovery_query": "release", "limit": 1})
+        assert result == {"sessions": [{"session_id": "one"}], "examined": 3}
+        invalid = await _call_session(client, {"discovery_query": "release", "visibility": "all"})
+        assert "error" in invalid

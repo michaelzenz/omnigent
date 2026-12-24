@@ -1233,3 +1233,38 @@ async def test_agent_title_uses_owner_instructions_without_server_default(db_uri
     assert title == "🔐 Auth timeout"
     assert [request.additional_instructions for request in seen] == ["Start titles with an emoji."]
     assert [request.owner_instructions for request in seen] == ["Start titles with an emoji."]
+
+
+async def test_session_summary_respects_opt_out_and_retains_title(db_uri: str) -> None:
+    store = SqlAlchemyConversationStore(db_uri)
+    session_id = _first_turn_session(store)
+    _append_message(store, session_id, "assistant", "Fixed the date parser")
+    conversation = store.get_conversation(session_id)
+    assert conversation is not None
+    requests: list[BackgroundTitleRequest] = []
+
+    async def generate(request: BackgroundTitleRequest) -> str:
+        requests.append(request)
+        return "Date parser fixed, release pending"
+
+    coordinator = BackgroundSessionTitleCoordinator(
+        store, generate, discovery_enabled=lambda: True, turn_settle_seconds=0
+    )
+    coordinator.prepare_summary(conversation, False)
+    coordinator.turn_ended(session_id)
+    await coordinator.wait_for_idle()
+    assert not requests
+    coordinator.prepare_summary(conversation, True)
+    coordinator.turn_ended(session_id)
+    await coordinator.wait_for_idle()
+    assert len(requests) == 1
+    assert "Fixed the date parser" in requests[0].prompt
+    assert "Date parser fixed" in store.discovery_records([session_id])[session_id]
+    assert store.get_conversation(session_id).title == _SEED_TITLE
+    _append_message(store, session_id, "user", "Ship the fix")
+    _append_message(store, session_id, "assistant", "Release complete")
+    coordinator.prepare_summary(conversation, True)
+    coordinator.turn_ended(session_id)
+    await coordinator.wait_for_idle()
+    assert "Date parser fixed" in requests[-1].prompt
+    assert "Release complete" in requests[-1].prompt

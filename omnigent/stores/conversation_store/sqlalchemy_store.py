@@ -7821,6 +7821,32 @@ class SqlAlchemyConversationStore(ConversationStore):
         # Bulk UPDATE leaves no in-session ORM row to reuse; re-read.
         return self.get_conversation(conversation_id)
 
+    def discovery_records(self, session_ids: list[str]) -> dict[str, str]:
+        if len(session_ids) > 100:
+            raise ValueError("Read at most 100 session records at a time")
+        if not session_ids:
+            return {}
+        meta = SqlConversationMetadata
+        with self._session("discovery_records") as session:
+            rows = session.execute(
+                select(meta.id, meta.discovery_record).where(
+                    meta.workspace_id == current_workspace_id(), meta.id.in_(session_ids)
+                )
+            )
+            return {key: value for key, value in rows if value is not None}
+
+    def save_discovery_record(self, session_id: str, position: int, record: str) -> None:
+        meta = SqlConversationMetadata
+        filters = (meta.workspace_id == current_workspace_id(), meta.id == session_id)
+
+        def write(session: Session) -> None:
+            previous = session.scalar(select(meta.discovery_record).where(*filters).with_for_update())
+            if previous and json.loads(previous)["position"] >= position:
+                return
+            session.execute(update(meta).where(*filters).values(discovery_record=record))
+
+        run_write_transaction(self._session_immediate, "save_discovery_record", write)
+
     def set_task_summary(self, conversation_id: str, task_summary: str) -> Conversation | None:
         """Set a human-readable task summary on a sub-agent conversation."""
 

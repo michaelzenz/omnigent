@@ -7004,6 +7004,8 @@ async def _execute_session_query_tool(
         return json.dumps({"error": f"{tool_name}: malformed JSON arguments"})
 
     if tool_name == "sys_session_list":
+        if "discovery_query" in args:
+            return await _discover_sessions(args, server_client, conversation_id)
         project = args.get("project")
         if project is not None and not isinstance(project, str):
             return json.dumps({"error": "project must be a project name string"})
@@ -8162,6 +8164,42 @@ def _project_agent_list(
         "session_agents": session_agents,
         "local_configs": local_configs,
     }
+
+
+async def _discover_sessions(
+    args: _JsonObject, client: httpx.AsyncClient, caller: str
+) -> str:
+    query = args.get("discovery_query")
+    if not isinstance(query, str) or not query.strip() or len(query) > 512:
+        return json.dumps({"error": "Provide a topic of 1 to 512 characters"})
+    limit = args.get("limit", 5)
+    if type(limit) is not int or not 1 <= limit <= 10:
+        return json.dumps({"error": "Discovery accepts a limit from 1 to 10"})
+    if set(args) - {"discovery_query", "agent_name", "project", "limit"}:
+        return json.dumps({"error": "Discovery supports only project, agent_name and limit"})
+    params = {
+        "discovery_query": query.strip(),
+        "limit": "100",
+        "sort_by": "updated_at",
+        "visibility": "mine",
+    }
+    for field in ("project", "agent_name"):
+        if field in args:
+            value = args[field]
+            if not isinstance(value, str):
+                return json.dumps({"error": f"{field} must be a string"})
+            params[field] = value
+    try:
+        response = await client.get("/v1/sessions", params=params, timeout=30.0)
+        response.raise_for_status()
+        body = response.json()
+    except (httpx.HTTPError, ValueError):
+        return json.dumps({"error": "Session discovery is unavailable"})
+    if not isinstance(body, dict) or not isinstance(body.get("matches"), list):
+        return json.dumps({"error": "This server does not support session discovery"})
+    rows = _json_object_list(body["matches"])
+    matches = [row for row in rows if row.get("session_id") != caller]
+    return json.dumps({"sessions": matches[:limit], "examined": body.get("examined")})
 
 
 def _session_list_filters(
