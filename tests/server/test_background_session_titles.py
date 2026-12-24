@@ -1268,3 +1268,25 @@ async def test_session_summary_respects_opt_out_and_retains_title(db_uri: str) -
     await coordinator.wait_for_idle()
     assert "Date parser fixed" in requests[-1].prompt
     assert "Release complete" in requests[-1].prompt
+
+
+async def test_exact_asset_precedes_a_more_recent_mention(db_uri: str) -> None:
+    from omnigent.server.schemas import SessionListItem
+    from omnigent.server.session_discovery import discover
+
+    store = SqlAlchemyConversationStore(db_uri)
+    recent = _seed_session(store, "Discuss APP-73")
+    owner = _seed_session(store, "Repair date parser")
+    store.save_discovery_record(owner, 8, '{"position":8,"assets":["APP-73"]}')
+    store.save_discovery_record(owner, 7, '{"position":7,"assets":[]}')
+    rows = [
+        SessionListItem(
+            id=key, agent_id="agent", created_at=1, updated_at=2, status="idle", title=title
+        )
+        for key, title in [(recent, "Discuss APP-73"), (owner, "Repair date parser")]
+    ]
+    result = await discover(store, rows, "app-73")
+    assert [entry["session_id"] for entry in result] == [owner, recent]
+    assert result[0]["matched_asset"] == "APP-73"
+    assert result[1]["matched_asset"] is None
+    assert len(await discover(store, rows[:1], "app-73")) == 1
