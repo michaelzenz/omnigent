@@ -3192,6 +3192,7 @@ def create_app(
     background_title_coordinator = BackgroundSessionTitleCoordinator(
         conversation_store,
         RunnerBackgroundTitleGenerator(runner_router),
+        discovery_enabled=lambda: app.state.feature_flags.enabled(Feature.SESSION_DISCOVERY),
         additional_instructions=title_instructions,
         user_instructions=(
             None

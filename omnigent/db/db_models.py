@@ -859,6 +859,9 @@ class SqlConversationMetadata(OmnigentBase):
     host_id: Mapped[str | None] = mapped_column(Uuid16(), nullable=True)
     sub_agent_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
     task_summary: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    discovery_record: Mapped[str | None] = mapped_column(
+        _MYSQL_BLOB_TEXT.evaluates_none(), nullable=True, deferred=True
+    )
     external_session_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     session_state: Mapped[str | None] = mapped_column(_MYSQL_BLOB_TEXT, nullable=True)
     session_usage: Mapped[str | None] = mapped_column(_MYSQL_BLOB_TEXT, nullable=True)

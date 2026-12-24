@@ -39,6 +39,7 @@ CONVERSATION_READS = frozenset(
         "list_items",
         "list_latest_message_items_for_conversations",
         "list_conversations",
+        "discovery_records",
         "search",
         "get_labels",
         "get_session_family",

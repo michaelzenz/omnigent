@@ -2042,6 +2042,12 @@ class ConversationStore(ABC):
         """
         ...
 
+    def discovery_records(self, session_ids: list[str]) -> dict[str, str]:
+        raise NotImplementedError
+
+    def save_discovery_record(self, session_id: str, position: int, record: str) -> None:
+        raise NotImplementedError
+
     @abstractmethod
     def set_task_summary(
         self,
