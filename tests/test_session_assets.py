@@ -67,3 +67,11 @@ def test_match_complete_identifiers_and_preserve_path_case() -> None:
     assert asset_matches("https://example.org/Plan", "https://EXAMPLE.org/Plan/?view=edit")
     assert not asset_matches("https://example.org/Plan", "https://example.org/plan")
     assert not asset_matches("/tmp/file", "/tmp/file")
+
+
+def test_remove_sensitive_link_details_before_search() -> None:
+    from omnigent.session_assets import discovery_text
+
+    assert discovery_text("https://user:pass@example.org/docs/42") == ""
+    value = discovery_text("See https://example.org/docs/42?key=abc#id")
+    assert value == "See https://example.org/docs/42"

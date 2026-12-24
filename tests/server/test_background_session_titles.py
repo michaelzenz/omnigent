@@ -1290,3 +1290,25 @@ async def test_exact_asset_precedes_a_more_recent_mention(db_uri: str) -> None:
     assert result[0]["matched_asset"] == "APP-73"
     assert result[1]["matched_asset"] is None
     assert len(await discover(store, rows[:1], "app-73")) == 1
+
+
+async def test_summary_skips_assets_from_previous_disabled_turn(db_uri: str) -> None:
+    store = SqlAlchemyConversationStore(db_uri)
+    session_id = _first_turn_session(store)
+    _append_message(store, session_id, "assistant", "Previous work")
+    _append_message(store, session_id, "user", "Review the export plan")
+    _append_message(store, session_id, "assistant", "Reviewed the export plan")
+
+    async def generate(request: BackgroundTitleRequest) -> str:
+        assert _FIRST_MESSAGE not in request.prompt
+        return "Export plan reviewed"
+
+    coordinator = BackgroundSessionTitleCoordinator(
+        store, generate, discovery_enabled=lambda: True, turn_settle_seconds=0
+    )
+    conversation = store.get_conversation(session_id)
+    assert conversation is not None
+    coordinator.prepare_summary(conversation, True)
+    coordinator.turn_ended(session_id)
+    await coordinator.wait_for_idle()
+    assert "example.com" not in store.discovery_records([session_id])[session_id]

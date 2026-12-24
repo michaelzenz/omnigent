@@ -52,6 +52,11 @@ def _normalize(value: str) -> str | None:
     return match[1].lower() + match[2]
 
 
+def discovery_text(text: str) -> str:
+    without_parameters = _LINK.sub(lambda match: _normalize(match[0]) or "", text)
+    return redact_log_text(without_parameters, include_whitespace_credentials=True).strip()
+
+
 def _tool_references(arguments: str) -> Iterator[str]:
     if len(arguments) > _MAX_INPUT_LENGTH:
         return
